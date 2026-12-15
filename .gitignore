@@ -1,0 +1,10 @@
+node_modules/
+dist/
+exports/
+server/wa_auth/
+server/pathology_lims.db
+server/pathology_lims.db-shm
+server/pathology_lims.db-wal
+*.pdf
+.tmp_*
+.DS_Store
