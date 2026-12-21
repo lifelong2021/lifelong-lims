@@ -432,6 +432,9 @@ export default function ControlCenterModal({
 
                   <div className="p-3 rounded-lg border border-slate-200 bg-white space-y-2">
                     <div className="font-bold text-slate-800">Margins, Font &amp; Summary Line</div>
+                    <label className="block text-xs"><input type="checkbox" disabled={!unlocked}
+                      checked={cfg.sample_report_style !== false}
+                      onChange={e => setCfg({...cfg,sample_report_style:e.target.checked})}/> Demo PDF typography · 13 pt headings, 10 pt methods, 11 pt results (overrides body size)</label>
                     <div className="grid grid-cols-2 gap-2">
                       {[
                         ['report_header_mm', 'Letterhead top', 9.5, 5, 65],

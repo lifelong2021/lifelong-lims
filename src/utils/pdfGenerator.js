@@ -1,3 +1,4 @@
+import { reportFaces } from './reportFaces.js';
 function markPractice(doc, settings) {
   if (!settings?.practice) return;
   for (let i = 1; i <= doc.getNumberOfPages(); i++) {
@@ -778,7 +779,8 @@ function estimateTestSectionHeight(doc, rows, { isCbcTest, hasHistograms, interp
 
 export function generateLabReportPdf(reg, settings, style = 'letterhead', outputMode = 'download', pdfOptions = {}) {
   const cc = settings?.control_center_config || {};
-  const bodyFontSize = Number(cc.report_font_size || 9.4);
+  const sampleStyle = cc.sample_report_style !== false;
+  const bodyFontSize = sampleStyle ? 11 : Number(cc.report_font_size || 9.4);
   const {
     layoutMode = cc.default_report_layout || 'merge', // 'merge' (pack tightly) | 'grouped' (major panels on single page, same-dept tests share page)
     orderedTestIds = null,
@@ -790,6 +792,7 @@ export function generateLabReportPdf(reg, settings, style = 'letterhead', output
 
   const doc = new jsPDF({ unit: 'mm', format: 'a4' });
   registerCenturyGothic(doc);
+  const faces = sampleStyle ? reportFaces(doc) : {};
   doc.setFont('CenturyGothic', 'normal');
   const isLetterhead = style === 'letterhead';
 
@@ -826,7 +829,7 @@ export function generateLabReportPdf(reg, settings, style = 'letterhead', output
     doc.setLineWidth(0.38);
     doc.line(left, barY + 6.0, 210 - right, barY + 6.0);
 
-    doc.setFont('CenturyGothic', 'bold');
+    doc.setFont(faces.columns || 'CenturyGothic', 'bold');
     doc.setFontSize(9.0);
     doc.setTextColor(0, 0, 0);
     doc.text('Parameter', left + 1.6, barY + 4.3);
@@ -971,6 +974,7 @@ export function generateLabReportPdf(reg, settings, style = 'letterhead', output
       const rawParamLabel = r.report_name && r.report_name.trim() ? r.report_name.trim() : r.parameter_name;
       // Strip embedded method suffixes (e.g. "CREATININE BY DRY CHEMISTRY" -> "Serum Creatinine" / "Creatinine")
       let paramLabel = rawParamLabel.replace(/\s+BY\s+(DRY\s+CHEMISTRY|ELISA|CLIA|IFCC|JAFFE'?S?|GOD[-\s]?POD|HEXOKINASE)\b/i, '').trim();
+      if (/^total lipids?$/i.test(paramLabel.trim()) && /calculat/i.test(r.method || '')) paramLabel += ' (estimated)';
       if (/^CREATININE$/i.test(paramLabel)) paramLabel = 'Serum Creatinine';
 
       // On Urine R/M, show reference intervals for Chemical & Microscopic rows (pH, Sp. Gravity, Albumin, Pus, RBC, Epithelial, etc.) while keeping Physical rows blank
@@ -1023,13 +1027,13 @@ export function generateLabReportPdf(reg, settings, style = 'letterhead', output
     const headerMeta = formatPremiumTestHeader(t);
     const metaParts = [];
     if (!isUrineTest && cc.print_department_sample_header !== false) {
-      metaParts.push(`Sample: ${headerMeta.sample}`);
+      metaParts.push(`${sampleStyle ? "Specimen" : "Sample"}: ${headerMeta.sample}`);
     }
     if (singleTestMethod) {
       metaParts.push(`Method: ${singleTestMethod}`);
     }
-    const subtitleText = metaParts.join('  •  ');
-    const titleBlockH = subtitleText ? 9.5 : 6.2;
+    const subtitleText = metaParts.join(sampleStyle ? ', ' : '  •  ');
+    const titleBlockH = sampleStyle ? (subtitleText ? 11 : 7) : subtitleText ? 9.5 : 6.2;
 
     const rawTestNote = String(t.test_notes || '').trim();
     const isAdminNote = /^Price List Sr #/i.test(rawTestNote) || /^\(\s*Done On Fully Automated/i.test(rawTestNote);
@@ -1060,8 +1064,8 @@ export function generateLabReportPdf(reg, settings, style = 'letterhead', output
     }
 
     // Centered Test Title + Specimen/Method Subtitle (clean premium layout)
-    doc.setFont('CenturyGothic', 'bold');
-    doc.setFontSize(11.0);
+    doc.setFont(faces.heading || 'CenturyGothic', 'bold');
+    doc.setFontSize(sampleStyle ? 13 : 11);
     doc.setTextColor(0, 0, 0);
     doc.text(headerMeta.title, 103, cursorY + 3.7, { align: 'center' });
     if (isUrineTest) {
@@ -1071,8 +1075,8 @@ export function generateLabReportPdf(reg, settings, style = 'letterhead', output
       doc.line(103 - tw / 2, cursorY + 4.5, 103 + tw / 2, cursorY + 4.5);
     }
     if (subtitleText) {
-      doc.setFont('CenturyGothic', 'bold');
-      doc.setFontSize(8.4);
+      doc.setFont(faces.heading || 'CenturyGothic', 'bold');
+      doc.setFontSize(sampleStyle ? 10 : 8.4);
       doc.setTextColor(25, 25, 25);
       doc.text(subtitleText, 103, cursorY + 7.9, { align: 'center' });
     }
@@ -1098,7 +1102,7 @@ export function generateLabReportPdf(reg, settings, style = 'letterhead', output
       body: rows.map(r => r.cells),
       theme: 'plain',
       styles: {
-        font: 'CenturyGothic',
+        font: faces.body || 'CenturyGothic',
         fontSize: bodyFontSize,
         fillColor: false,
         cellPadding: { top: 1.65, bottom: 1.65, left: 1.6, right: 1.6 },
@@ -1110,6 +1114,15 @@ export function generateLabReportPdf(reg, settings, style = 'letterhead', output
         const rowMeta = rows[data.row.index];
         if (!rowMeta) return;
 
+        if (sampleStyle) {
+          if (data.column.index === 1 && !rowMeta.isSectionHeader) {
+            data.cell.styles.font = faces.result;
+            data.cell.styles.fontStyle = 'bold';
+          } else if (rowMeta.isSectionHeader || (data.column.index === 0 && rowMeta.printParamBold)) {
+            data.cell.styles.font = faces.heading;
+          }
+          if (/[^\x20-\x7e]/.test(data.cell.text.join(''))) data.cell.styles.font = 'CenturyGothic';
+        }
         if (rowMeta.isSectionHeader) {
           data.cell.styles.fontStyle = 'bold';
           data.cell.styles.fontSize = isCbcTest ? 9.2 : 9.6;

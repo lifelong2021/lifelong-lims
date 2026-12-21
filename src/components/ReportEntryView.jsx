@@ -1,3 +1,5 @@
+import { enableReportFaces } from '../utils/reportFaces.js';
+import { plateletSuggestion, lipidEstimate } from '../utils/resultAssist.js';
 import { archiveReports } from '../utils/archiveReports.js';
 import { generateLabReportPdf, prepareRegHistogramsForPdf } from '../utils/pdfGenerator.js';
 import React, { useState, useEffect, useRef } from 'react';
@@ -307,6 +309,7 @@ function TypableSearchCombo({
   value = '',
   options = [],
   onChange,
+  suggestion = '',
   onPickTransform = null,
   onMoveNext,
   placeholder = 'Type or pick...',
@@ -422,7 +425,7 @@ function TypableSearchCombo({
             setOpen(true);
             const cur = String(value || '').trim().toLowerCase();
             const matchIdx = cur ? uniqueOpts.findIndex(o => o.toLowerCase() === cur) : -1;
-            setHiIdx(matchIdx);
+            setHiIdx(!cur && suggestion ? uniqueOpts.indexOf(suggestion) : matchIdx);
           }}
           onChange={e => {
             const v = e.target.value;
@@ -980,6 +983,13 @@ export default function ReportEntryView({
           calcAbs('basophils', 'absolute basophils');
         }
 
+        const estimate = lipidEstimate(updatedResults, rIdx);
+        if (estimate) {
+          const out = updatedResults[estimate.index];
+          updatedResults[estimate.index] = { ...out, result_value: estimate.value,
+            flag: estimate.value ? liveFlag(estimate.value, out, reg.gender, reg.age, reg.age_unit) : '' };
+        }
+
         // Lipid VLDL, LDL (Calc), Non-HDL & Ratios
         const tg = findExactVal(['triglycerides', 's. triglycerides']);
         const chol = findExactVal(['cholesterol', 'total cholesterol'], ['hdl', 'ldl', 'vldl', 'non', 'ratio']);
@@ -1002,7 +1012,7 @@ export default function ReportEntryView({
             if (ldlForRatio > 0) {
               setCalc('ldl chol/hdl chol ratio', ldlForRatio / hdl);
             }
-            setCalc('total lipid', chol + tg + 160);
+
           }
         }
         const apoA1 = findExactVal(['apo-a1'], [':']);
@@ -1504,6 +1514,9 @@ export default function ReportEntryView({
                           ? 'Auto-Save Error'
                           : 'Auto-Save On'}
                 </span>
+                {cc.sample_report_style !== false && <button type="button" className="text-xs border rounded p-1 bg-white text-sky-800"
+                  title="Use local Calibri, Cambria and Arial fonts for PDFs in this tab"
+                  onClick={async()=>{try { setMessage('Report fonts loaded: ' + await enableReportFaces()); } catch(err) {setMessage(err.message);} }}>Load PC fonts</button>}
                 {canVerify && <button type="button" disabled={saving}
                   title="Select a private folder for both PDFs after Verify & Sign. Click again to stop. Session only."
                   className="border rounded px-2 py-1 text-xs font-semibold bg-white text-sky-800"
@@ -1600,6 +1613,8 @@ export default function ReportEntryView({
 
             {/* Tests Parameter Entry Cards */}
             {tests.map((t, tIdx) => {
+              const countRow = t.results?.find(r => /^(platelet (count|cnt\.?)|platelets?|plt)$/i.test(r.parameter_name.trim()));
+              const suggestedPlt = countRow ? plateletSuggestion({ ...countRow, result_value: expandShorthandValue(countRow, countRow.result_value) }, reg.gender, reg.age, reg.age_unit) : '';
               const isCbcCompact = /^CBC/i.test(t.test_code || t.test_name) && (t.results || []).some(r => r.section_name === 'BLOOD COUNTS & INDICES');
               const isUrineCompact = /^URINE/i.test(t.test_code || '') && (t.results || []).some(r => r.section_name === 'PHYSICAL EXAMINATION');
 
@@ -1807,16 +1822,21 @@ export default function ReportEntryView({
                             <span className="w-20 text-[11px] font-semibold text-slate-700 shrink-0">Smear Plt</span>
                             <TypableSearchCombo
                               value={pltBase}
+                              suggestion={suggestedPlt}
                               options={SMEAR_PLT_OPTIONS}
                               tIdx={tIdx}
                               rIdx={smearPlt.rIdx}
                               testId="cbc-smear-plt-combo"
-                              placeholder=""
+                              placeholder={suggestedPlt ? 'Confirm ' + suggestedPlt : ''}
                               containerClassName="flex-1 min-w-0"
                               inputClassName="border border-slate-300 rounded px-1.5 py-1 text-[11px] font-semibold bg-white focus:outline-none focus:border-sky-500"
                               onChange={val => handleValueChange(tIdx, smearPlt.rIdx, val)}
                               onMoveNext={el => moveLinear(entryContainerRef.current, el, 1)}
                             />
+                            {!pltBase && suggestedPlt && <button type="button" data-testid="accept-platelet-suggestion"
+                              title="Count-based suggestion only. Confirm after checking the smear."
+                              className="text-[10px] font-semibold rounded border border-sky-300 bg-sky-50 px-1 text-sky-800"
+                              onClick={() => handleValueChange(tIdx, smearPlt.rIdx, suggestedPlt)}>Confirm {suggestedPlt}</button>}
                           </div>
                         )}
 
@@ -2269,11 +2289,11 @@ export default function ReportEntryView({
                       };
 
                       // Parse current Smear Platelet dropdown + grade
-                      const curPltRaw = (r.result_value || 'ADEQUATE').trim();
+                      const curPltRaw = (r.result_value || '').trim();
                       const pltGradeMatch = curPltRaw.match(/\(\s*(\+{1,4})\s*\)\s*$/);
                       const curPltGrade = pltGradeMatch ? pltGradeMatch[1] : '';
                       const curPltBase =
-                        SMEAR_PLT_OPTIONS.find(opt => curPltRaw.toUpperCase().startsWith(opt)) || '';
+                        SMEAR_PLT_OPTIONS.find(opt => curPltRaw.toUpperCase() === opt) || SMEAR_PLT_OPTIONS.find(opt => curPltRaw.toUpperCase().startsWith(opt)) || '';
 
                       const updateSmearPlt = (base, grade) => {
                         if (!base) {
@@ -2378,7 +2398,7 @@ export default function ReportEntryView({
                               ) : isSmearPlt ? (
                                 <div className="flex items-center gap-1.5">
                                   <TypableSearchCombo
-                                    value={curPltBase}
+                                    value={curPltBase} suggestion={suggestedPlt}
                                     options={SMEAR_PLT_OPTIONS}
                                     tIdx={tIdx}
                                     rIdx={rIdx}
@@ -2469,6 +2489,7 @@ export default function ReportEntryView({
                                   data-r-idx={rIdx}
                                   value={r.result_value}
                                   onChange={e => handleValueChange(tIdx, rIdx, e.target.value)}
+                                  aria-label={r.parameter_name}
                                   placeholder={r.section_name === 'ESR' || pNameLower === 'remarks' ? 'Optional...' : 'Enter result...'}
                                   className={`w-full border rounded px-2 py-1 text-xs font-bold focus:outline-none focus:border-sky-500 ${
                                     r.flag === 'HIGH' || r.flag === 'ABNORMAL'

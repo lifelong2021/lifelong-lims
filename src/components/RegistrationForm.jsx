@@ -386,9 +386,12 @@ export default function RegistrationForm({
     [form.tests]
   );
 
-  const discountAmt = Math.min(grossTotal, Math.max(0, Number(form.discount_amount || 0)));
-  const discountPct = grossTotal > 0 ? ((discountAmt / grossTotal) * 100).toFixed(1) : '0.0';
-  const netAmount = Math.max(0, grossTotal - discountAmt);
+  const percentMode = form.percentInput != null && form.payment_mode !== 'FOC';
+  const roundMoney = n => Math.round((n + Number.EPSILON) * 100) / 100;
+  const discountAmt = form.payment_mode === 'FOC' ? grossTotal : roundMoney(Math.min(grossTotal,
+    Math.max(0, percentMode ? grossTotal * Number(form.percentInput) / 100 : Number(form.discount_amount || 0))));
+  const discountPct = percentMode ? form.percentInput : grossTotal ? roundMoney(discountAmt * 100 / grossTotal) : 0;
+  const netAmount = roundMoney(Math.max(0, grossTotal - discountAmt));
 
   // Auto-fill full payment when adding tests if user hasn't manually edited paid amount
   useEffect(() => {
@@ -450,10 +453,9 @@ export default function RegistrationForm({
     setForm(f => ({ ...f, title, gender }));
   };
 
-  const handleDiscountPctChange = (pctStr) => {
-    const pct = Math.min(100, Math.max(0, Number(pctStr || 0)));
-    const amt = Math.round((grossTotal * pct) / 100);
-    setForm(f => ({ ...f, discount_amount: amt }));
+  const handleDiscountPctChange = value => {
+    const percentInput = value === '' ? '' : String(Math.max(0, Math.min(100, Number(value))));
+    setForm(prev => ({ ...prev, percentInput }));
   };
 
   const handleSubmit = async (postAction = 'none') => {
@@ -1122,6 +1124,21 @@ export default function RegistrationForm({
 
             {/* Discount / Less By Whom */}
             <div className="grid grid-cols-12 gap-2 bg-amber-50/60 border border-amber-200/80 rounded-lg p-2.5">
+              <div className="col-span-3">
+                <label className="block text-[11px] font-semibold text-slate-700 mb-0.5">Disc %</label>
+                <input
+                  type="number"
+                  min="0"
+                  max="100"
+                  disabled={!canEditDiscount || form.payment_mode === 'FOC'}
+                  data-reg-nav="true"
+                  data-testid="reg-discount-percent" step="0.01"
+                  onFocus={e => e.target.select()}
+                  value={discountPct}
+                  onChange={e => handleDiscountPctChange(e.target.value)}
+                  className="w-full border border-slate-300 rounded px-2 py-1.5 text-xs bg-white disabled:bg-slate-100 focus:outline-none focus:border-sky-500"
+                />
+              </div>
               <div className="col-span-4">
                 <label className="block text-[11px] font-semibold text-slate-700 mb-0.5">Discount (₹)</label>
                 <input
@@ -1131,22 +1148,14 @@ export default function RegistrationForm({
                   disabled={!canEditDiscount || form.payment_mode === 'FOC'}
                   data-reg-nav="true"
                   data-testid="reg-discount-input"
-                  value={form.discount_amount}
-                  onChange={e => setForm(f => ({ ...f, discount_amount: e.target.value }))}
+                  step="0.01" onFocus={e => e.target.select()}
+                  value={percentMode ? discountAmt : form.discount_amount}
+                  onChange={e => {
+                    const amount = e.target.value;
+                    setForm(f => ({ ...f, percentInput: null, discount_amount: amount }));
+                  }}
+                  onBlur={() => setForm(f => ({ ...f, discount_amount: discountAmt }))}
                   className="w-full border border-slate-300 rounded px-2 py-1.5 text-xs font-bold bg-white disabled:bg-slate-100 focus:outline-none focus:border-sky-500"
-                />
-              </div>
-              <div className="col-span-3">
-                <label className="block text-[11px] font-semibold text-slate-700 mb-0.5">Disc %</label>
-                <input
-                  type="number"
-                  min="0"
-                  max="100"
-                  disabled={!canEditDiscount || form.payment_mode === 'FOC'}
-                  data-reg-nav="true"
-                  value={discountPct}
-                  onChange={e => handleDiscountPctChange(e.target.value)}
-                  className="w-full border border-slate-300 rounded px-2 py-1.5 text-xs bg-white disabled:bg-slate-100 focus:outline-none focus:border-sky-500"
                 />
               </div>
               <div className="col-span-5">
@@ -1223,7 +1232,7 @@ export default function RegistrationForm({
                           if (mode === 'FOC') {
                             return {
                               ...f,
-                              payment_mode: 'FOC',
+                              payment_mode: 'FOC', percentInput: null,
                               discount_amount: grossTotal,
                               less_by: f.less_by || 'FOC',
                               discount_reason: f.discount_reason || 'Free Of Cost (FOC)',
@@ -1232,7 +1241,7 @@ export default function RegistrationForm({
                             };
                           }
                           const wasFoc = f.payment_mode === 'FOC';
-                          const nextDisc = wasFoc ? 0 : Math.min(grossTotal, Math.max(0, Number(f.discount_amount || 0)));
+                          const nextDisc = wasFoc ? 0 : discountAmt;
                           const nextNet = Math.max(0, grossTotal - nextDisc);
                           return {
                             ...f,

@@ -30,17 +30,24 @@ try {
   await id('reg-age-input').fill('34');
   await id('reg-lab-no-input').fill('84597');
   await id('reg-priority').selectOption('STAT');
-  for(const code of ['CBC','FBS']){
+  for(const code of ['CBC','FBS','LIPID']){
     await id('reg-test-search-input').fill(code);
     await id('reg-test-search-input').press('Enter');
   }
+  const percent=id('reg-discount-percent'), amount=id('reg-discount-input');
+  await percent.fill('10');
+  assert.ok(Number(await amount.inputValue())>0);
+  const previous=Number(await amount.inputValue());
+  await amount.fill(String(previous/2));
+  assert.equal(Number(await percent.inputValue()),5);
+  await amount.fill('0');
   const posted=page.waitForResponse(r=>r.url().endsWith('/api/registrations')&&r.request().method()==='POST');
   await id('reg-save-bill-btn').click();
   const resp=await posted;
   assert.ok(resp.ok());
   const visit=await resp.json();
   assert.equal(visit.priority,'STAT');
-  assert.equal(visit.tests.length,2);
+  assert.equal(visit.tests.length,3);
   console.log('Registration saved');
   await id('dashboard-search-input').waitFor();
   await page.keyboard.press('F2');
@@ -54,6 +61,19 @@ try {
   const draft=await (await autosave).json();
   assert.ok(draft.tests.flatMap(t=>t.results).some(r=>r.result_value==='13.5'));
   console.log('CBC entry and autosave ready');
+  const plt=page.locator('[data-param-id]').filter({hasText:'Platelet Count'}).locator('input').first();
+  await plt.fill('2.5');
+  await id('accept-platelet-suggestion').waitFor();
+  assert.equal(await id('cbc-smear-plt-combo').inputValue(),'');
+  await id('accept-platelet-suggestion').click();
+  assert.equal(await id('cbc-smear-plt-combo').inputValue(),'ADEQUATE');
+  const field=name=>page.getByLabel(name,{exact:true}).first();
+  await field('Cholesterol').fill('180');
+  await field('S. Triglycerides').fill('120');
+  assert.equal(await field('Total Lipid').inputValue(),'590.90');
+  await field('S. Triglycerides').fill('');
+  assert.equal(await field('Total Lipid').inputValue(),'');
+  console.log('Platelet confirmation, percentage and fixed discounts, lipid estimate checked');
   await page.keyboard.press('F6');
   await id('barcode-pick-slot-btn').click();
   await page.getByText('Pick individual labels',{exact:true}).click();
