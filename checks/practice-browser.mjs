@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import { chromium } from 'playwright-core';
 import { once } from 'node:events';
 import assert from 'node:assert/strict';
@@ -54,6 +55,21 @@ try {
   for(const n of [1,7,24]) await id('barcode-slot-'+n).click();
   await page.getByText(/3 selected · overrides/).waitFor();
   console.log('Scattered labels selected');
+  const download = async () => {
+    const pending = page.waitForEvent('download');
+    await page.getByRole('button',{name:'Download PDF',exact:true}).click();
+    const file = await pending;
+    const bytes = await readFile(await file.path());
+    assert.equal(bytes.subarray(0,5).toString(),'%PDF-');
+    return (bytes.toString('latin1').match(/\/Type\s*\/Page\b/g)||[]).length;
+  };
+  assert.equal(await download(),1);
+  await page.getByRole('button',{name:'Report (Plain)',exact:true}).click();
+  const plain = await download();
+  await page.getByRole('button',{name:'Report (Letterhead)',exact:true}).click();
+  const branded = await download();
+  assert.ok(plain>0 && branded===plain+1, 'Expected one final letterhead attachment. Plain '+plain+' branded '+branded);
+  console.log('Barcode PDF, plain PDF and letterhead appendix checked');
   assert.deepEqual(errors,[]);
 } finally {
   await browser?.close();
