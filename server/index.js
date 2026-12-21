@@ -1,3 +1,4 @@
+import { importMasters } from './practiceMasters.js';
 import { randomBytes } from 'node:crypto';
 import express from 'express';
 import cors from 'cors';
@@ -91,6 +92,15 @@ else {
   app.get('/api/practice', (_req,res) => res.json({ practice: true }));
 }
 app.use(express.json({ limit: '25mb' }));
+if (practice) app.post('/api/practice/masters', (req,res) => {
+  const actor = resolveActor(req);
+  const {kind, rows, password} = req.body || {};
+  if (actor?.role !== 'ADMIN' || !password ||
+      !verifySecret(password, db.prepare('SELECT password_hash FROM staff_users WHERE id=?').get(actor.id).password_hash))
+    return res.status(403).json({error:'Practice administrator password required.'});
+  try { res.json(importMasters(db, kind, rows)); }
+  catch (err) {res.status(400).json({error:err.message});}
+});
 
 function defaultParamValue(p, testRow = null) {
   if (practice) return '';

@@ -1,3 +1,4 @@
+import PracticeImport from './PracticeImport.jsx';
 import React, { useState, useEffect } from 'react';
 import {
   TestTube2, Stethoscope, Building2, Settings, Plus, Trash2, Edit2, Save, CheckCircle2, Search, Link2, ArrowUp, ArrowDown, X, ShieldCheck, KeyRound, Users
@@ -336,6 +337,8 @@ export default function MastersView({
         })}
       </div>
 
+      {settings?.practice && currentUser?.role === 'ADMIN' && ['test-master','doctor-master'].includes(section) &&
+        <PracticeImport key={section} kind={section === 'test-master' ? 'tests' : 'doctors'} refresh={onRefreshAll}/>}
       {/* 1. TEST MASTER */}
       {section === 'test-master' && (
         <div className="space-y-3">
