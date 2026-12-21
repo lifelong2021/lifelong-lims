@@ -20,7 +20,7 @@ function expandShorthandValue(row, valStr) {
   if (Number.isNaN(num) || num <= 0) return valStr;
   const pLow = (row.parameter_name || '').toLowerCase().trim();
   const uLow = (row.unit || '').toLowerCase();
-  const isWbc = (pLow.includes('wbc') || pLow.includes('w.b.c') || pLow === 'tlc') && !pLow.includes('diff') && !pLow.includes('smear');
+  const isWbc = !pLow.includes('morphology') && (pLow.includes('wbc') || pLow.includes('w.b.c') || pLow === 'tlc') && !pLow.includes('diff') && !pLow.includes('smear');
   const isPlt = (pLow.includes('platelet count') || pLow.includes('platelet cnt') || pLow === 'platelet') && !pLow.includes('smear');
   if (isWbc && num < 500) {
     return String(Math.round(num * 100));
@@ -91,9 +91,7 @@ function evaluateExtreme(row, valStr, gender, age, ageUnit) {
   return null;
 }
 
-const IMMATURE_DIFF_NAMES = new Set([
-  'blast cells', 'promyelocytes', 'myelocytes', 'metamyelocytes', 'lymphoblast', 'monoblast', 'aly', 'lic'
-]);
+
 
 function getDiffSummary(testObj) {
   if (!testObj) return { hasAny: false, total: 0, items: [] };
@@ -969,12 +967,22 @@ export default function ReportEntryView({
         // Absolute Differential Counts (ANC / ALC / AEC / AMC / ABC)
         const rawTwbc = findExactVal(['total w.b.c.', 'total wbc', 'w.b.c.', 'tlc']);
         const effTwbc = rawTwbc !== null && rawTwbc > 0 && rawTwbc < 500 ? Math.round(rawTwbc * 100) : rawTwbc;
+        if (t.cbcLayout) {
+          const wbcChanged = /total wbc|total w\.b\.c\.|^tlc$/.test(editedParamLow);
+          for (const cell of ['neutrophils','lymphocytes','eosinophils','monocytes','basophils']) {
+            if (!wbcChanged && editedParamLow !== cell) continue;
+            const pct = findExactVal([cell], ['absolute']);
+            if (effTwbc > 0 && pct !== null && pct >= 0 && pct <= 100) continue;
+            const index = updatedResults.findIndex(x => x.parameter_name.toLowerCase() === 'absolute '+cell);
+            if (index >= 0) updatedResults[index] = {...updatedResults[index],result_value:'',flag:''};
+          }
+        }
         if (effTwbc !== null && effTwbc > 0) {
           cbcTotalWbc = effTwbc;
           const calcAbs = (diffSub, absSub) => {
             const pct = findExactVal([diffSub], ['absolute']);
             if (diffSub === 'eosinophils' && pct !== null) cbcEosPct = pct;
-            if (pct !== null) setCalc(absSub, Math.round((effTwbc * pct) / 100), 0);
+            if (pct !== null && pct >= 0 && pct <= 100 && (!t.cbcLayout || editedParamLow === diffSub || /total wbc|total w\.b\.c\.|^tlc$/.test(editedParamLow))) setCalc(absSub, Math.round((effTwbc * pct) / 100), 0);
           };
           calcAbs('neutrophils', 'absolute neutrophils');
           calcAbs('lymphocytes', 'absolute lymphocytes');
@@ -1615,11 +1623,14 @@ export default function ReportEntryView({
             {tests.map((t, tIdx) => {
               const countRow = t.results?.find(r => /^(platelet (count|cnt\.?)|platelets?|plt)$/i.test(r.parameter_name.trim()));
               const suggestedPlt = countRow ? plateletSuggestion({ ...countRow, result_value: expandShorthandValue(countRow, countRow.result_value) }, reg.gender, reg.age, reg.age_unit) : '';
-              const isCbcCompact = /^CBC/i.test(t.test_code || t.test_name) && (t.results || []).some(r => r.section_name === 'BLOOD COUNTS & INDICES');
+              const layout = t.cbcLayout;
+              const isCbcCompact = Boolean(layout) || /^CBC/i.test(t.test_code || t.test_name) && (t.results || []).some(r => r.section_name === 'BLOOD COUNTS & INDICES');
               const isUrineCompact = /^URINE/i.test(t.test_code || '') && (t.results || []).some(r => r.section_name === 'PHYSICAL EXAMINATION');
 
               const renderCbcGrid = () => {
-                const indexed = (t.results || []).map((r, rIdx) => ({ r, rIdx }));
+                const indexed = (t.results || []).map((row, rIdx) => ({
+                  r: {...row, section_name: row.section_name || layout?.sections[row.id] || ''}, rIdx
+                }));
                 const counts = indexed.filter(x => x.r.section_name === 'BLOOD COUNTS & INDICES');
                 const diff = indexed.filter(x => x.r.section_name === 'DIFFERENTIAL LEUCOCYTES COUNT');
                 const esr = indexed.filter(x => x.r.section_name === 'ESR');
@@ -1629,6 +1640,14 @@ export default function ReportEntryView({
                 const advice = indexed.find(x => x.r.parameter_name.toLowerCase() === 'advice');
                 const rbcMorph = indexed.find(x => x.r.parameter_name.toLowerCase() === 'rbc');
 
+                const used = new Set([...counts,...diff,...esr,smearPlt,parasite,remarks,advice,rbcMorph]);
+                const extra = new Map();
+                for (const item of indexed) {
+                  if (used.has(item)) continue;
+                  const group = item.r.section_name || 'Additional parameters';
+                  if (!extra.has(group)) extra.set(group, []);
+                  extra.get(group).push(item);
+                }
                 const renderNumericRow = ({ r, rIdx }) => {
                   const nLow = (r.parameter_name || '').toLowerCase();
                   if (nLow.includes('blood group') || nLow === 'bl.grp') {
@@ -1779,11 +1798,15 @@ export default function ReportEntryView({
                         <span className="text-[10px] text-slate-500">Val · Unit · Ref ({reg.gender[0]})</span>
                       </div>
                       <div>{counts.map(renderNumericRow)}</div>
+                      {[...extra].map(([name,items]) => <div key={name}>
+                        <h4 className="px-2 py-1 text-[11px] font-bold bg-sky-50 text-sky-900">{name}</h4>
+                        {items.map(renderNumericRow)}
+                      </div>)}
                     </div>
 
                     {/* Col 2: DIFFERENTIAL + ESR + SMEAR PLT + M.P. + REMARKS + ADVICE */}
                     {(() => {
-                      const ds = getDiffSummary(t);
+                      const ds = getDiffSummary({...t,results:indexed.map(x=>x.r)});
                       return (
                     <div className="lg:col-span-4 space-y-2">
                       <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
@@ -1805,13 +1828,7 @@ export default function ReportEntryView({
                           )}
                         </div>
                         <div>
-                          {diff
-                            .filter(({ r }) => {
-                              const pLow = String(r.parameter_name || '').toLowerCase().trim();
-                              if (!IMMATURE_DIFF_NAMES.has(pLow)) return true;
-                              return String(r.result_value ?? '').trim() !== '' || ds.total !== 100;
-                            })
-                            .map(renderNumericRow)}
+                          {diff.map(renderNumericRow)}
                           {esr.map(renderNumericRow)}
                         </div>
                       </div>
@@ -1866,7 +1883,7 @@ export default function ReportEntryView({
                                 onChange={e => updateMpSlots({ ...mpSlot1, grade: e.target.value }, mpSlot2)}
                                 className="w-20 border border-slate-300 rounded px-1 py-1 text-[11px] font-bold bg-white disabled:bg-slate-100 shrink-0"
                               >
-                                {MALARIA_GRADE_OPTIONS.map(g => <option key={g} value={g}>{g || '--'}</option>)}
+                                {MALARIA_GRADE_OPTIONS.map(g => <option key={g} value={g}>{g}</option>)}
                               </select>
                             </div>
                             <div className="flex items-center gap-1.5">
@@ -1891,7 +1908,7 @@ export default function ReportEntryView({
                                 onChange={e => updateMpSlots(mpSlot1, { ...mpSlot2, grade: e.target.value })}
                                 className="w-20 border border-slate-300 rounded px-1 py-1 text-[11px] font-bold bg-white disabled:bg-slate-100 shrink-0"
                               >
-                                {MALARIA_GRADE_OPTIONS.map(g => <option key={g} value={g}>{g || '--'}</option>)}
+                                {MALARIA_GRADE_OPTIONS.map(g => <option key={g} value={g}>{g}</option>)}
                               </select>
                             </div>
                           </div>
@@ -2011,7 +2028,7 @@ export default function ReportEntryView({
                                   morphMap[item] ? 'border-sky-500 bg-sky-50 text-sky-900' : 'border-slate-200 bg-white text-slate-500'
                                 }`}
                               >
-                                {MORPHOLOGY_GRADE_OPTIONS.map(g => <option key={g} value={g}>{g || '--'}</option>)}
+                                {MORPHOLOGY_GRADE_OPTIONS.map(g => <option key={g} value={g}>{g}</option>)}
                               </select>
                             </div>
                           ))}
@@ -2169,16 +2186,19 @@ export default function ReportEntryView({
                     <button
                       type="button"
                       onClick={async () => {
+                        try {
                         const updated = await apiFetch(`/registration-tests/${t.id}/sync-params`, { method: 'POST' });
                         setReg(updated);
                         setTests(updated.tests || []);
                         setMessage(`Synced latest parameters for ${t.test_name} from Test Master.`);
+                        } catch(err) { setMessage("Error syncing parameters. " + err.message); }
                       }}
+                      disabled={layout?.locked || saving || ['pending','saving','error'].includes(autoSaveStatus)}
                       className="px-2 py-0.5 bg-slate-700 hover:bg-slate-600 text-slate-200 rounded text-[10px] font-medium flex items-center gap-1 cursor-pointer"
                       title="Refresh parameter list from Test Master (keeps entered values)"
                     >
                       <RefreshCw className="w-3 h-3" />
-                      Sync Params
+                      {layout?.locked ? "Verified · locked" : "Sync Params"}
                     </button>
                     <button
                       type="button"
@@ -2213,7 +2233,20 @@ export default function ReportEntryView({
                   </div>
                 </div>
 
-                {isCbcCompact ? renderCbcGrid() : isUrineCompact ? renderUrineGrid() : (
+                {layout && <div data-testid="cbc-coverage" className="px-3 py-2 bg-sky-50 text-xs text-sky-950">
+                  <strong>CBC · {layout.total - layout.missing.length} of {layout.total} Test Master parameters on file</strong>
+                  {layout.missing.length > 0 && <>
+                    <span className="ml-2">{layout.locked ? 'Verified copy · these fields were absent from the original and will not print.' : 'Use Sync Params to add the missing fields. Entered results are kept.'}</span>
+                    <div className="grid md:grid-cols-3 gap-2 mt-2">
+                      {[...new Set(layout.missing.map(p=>p.section_name))].map(group=>
+                        <div key={group} className="bg-white border rounded p-2">
+                          <strong className="text-[10px]">{group || 'Other'}</strong>
+                          <div>{layout.missing.filter(p=>p.section_name===group).map(p=>p.parameter_name).join(' · ')}</div>
+                        </div>)}
+                    </div>
+                  </>}
+                </div>}
+                {isCbcCompact ? <fieldset disabled={layout?.locked} className="min-w-0">{renderCbcGrid()}</fieldset> : isUrineCompact ? renderUrineGrid() : (
                 <table className="w-full text-left border-collapse text-xs">
                   <thead>
                     <tr className="bg-slate-100 text-slate-600 text-[11px] uppercase border-b border-slate-200">
@@ -2346,7 +2379,7 @@ export default function ReportEntryView({
                                     title="Parasite Grade"
                                   >
                                     {MALARIA_GRADE_OPTIONS.map(g => (
-                                      <option key={g} value={g}>{g || '--'}</option>
+                                      <option key={g} value={g}>{g}</option>
                                     ))}
                                   </select>
                                 </div>
@@ -2391,7 +2424,7 @@ export default function ReportEntryView({
                                               }`}
                                             >
                                               {MORPHOLOGY_GRADE_OPTIONS.map(g => (
-                                                <option key={g} value={g}>{g || '--'}</option>
+                                                <option key={g} value={g}>{g}</option>
                                               ))}
                                             </select>
                                           </div>

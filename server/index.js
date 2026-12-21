@@ -237,6 +237,26 @@ function expandProfileItems(rawItems) {
   return { billItems, reportItems };
 }
 
+function cbcLayout(test, results, patient) {
+  const master = db.prepare('SELECT * FROM test_parameters WHERE test_id=? ORDER BY sort_order,id').all(test.test_id);
+  const key = name => name.trim().toLowerCase();
+  const sections = {};
+  const missing = [];
+  for (const p of master) {
+    const row = results.find(r => r.parameter_id === p.id) || results.find(r => key(r.parameter_name) === key(p.name));
+    if (row) {
+      sections[row.id] = p.section_name || row.section_name;
+      continue;
+    }
+    missing.push({parameter_id:p.id, parameter_name:p.name, section_name:p.section_name || '',
+      sort_order:p.sort_order, unit:p.unit || '', method:p.method || '',
+      ref_range:computeRefRangeText(p,patient.gender,patient.age,patient.age_unit) || '', result_value:'', flag:''});
+  }
+  return {sections, missing, total:master.length,
+    locked: [test.result_status,patient.report_status].some(s=>['VERIFIED','APPROVED','FINAL','RELEASED','SENT'].includes(s))
+      || Boolean(test.verified_at || patient.report_sent_at)};
+}
+
 function hydrateRegistration(reg) {
   if (!reg) return null;
 
@@ -325,6 +345,7 @@ function hydrateRegistration(reg) {
 
   for (const t of tests) {
     t.results = getResults.all(t.id);
+    if (/^CBC$/i.test(t.test_code)) t.cbcLayout = cbcLayout(t,t.results,reg);
     try {
       t.histograms = t.histograms_json ? JSON.parse(t.histograms_json) : null;
     } catch {
@@ -1438,6 +1459,19 @@ app.post('/api/registration-tests/:id/sync-params', (req, res) => {
   db.exec('BEGIN');
   try {
     const existing = db.prepare('SELECT * FROM report_results WHERE registration_test_id = ?').all(rt.id);
+    if (/^CBC$/i.test(rt.test_code)) {
+      const patient = db.prepare('SELECT * FROM registrations WHERE id=?').get(rt.registration_id);
+      const layout = cbcLayout(rt,existing,patient);
+      if (layout.locked) throw new Error('Verified CBC is preserved. Open a new visit for new findings.');
+      const insert = db.prepare(`INSERT INTO report_results
+        (registration_test_id,parameter_id,section_name,parameter_name,sort_order,result_value,unit,ref_range,flag,method)
+        VALUES (?,?,?,?,?,'',?,?,'',?)`);
+      for (const p of layout.missing) insert.run(rt.id,p.parameter_id,p.section_name,p.parameter_name,p.sort_order,p.unit,p.ref_range,p.method);
+      const update = db.prepare("UPDATE report_results SET section_name=? WHERE id=? AND COALESCE(section_name,'')=''");
+      for (const row of existing) if (layout.sections[row.id]) update.run(layout.sections[row.id],row.id);
+      db.exec('COMMIT');
+      return res.json(hydrateRegistration(patient));
+    }
     const oldMap = new Map(
       existing.filter(e => String(e.result_value || '').trim()).map(e => [e.parameter_name.toLowerCase(), e.result_value])
     );

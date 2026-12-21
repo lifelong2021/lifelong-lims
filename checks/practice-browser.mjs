@@ -49,6 +49,11 @@ try {
   const visit=await resp.json();
   assert.equal(visit.priority,'STAT');
   assert.equal(visit.tests.length,3);
+  const panel = visit.tests.find(t=>t.test_code==='CBC');
+  assert.equal(panel.cbcLayout.missing.length,0);
+  assert.ok(panel.cbcLayout.total>=42);
+  const omitted = panel.results.find(r=>r.parameter_name==='Absolute Monocytes');
+  db.prepare('DELETE FROM report_results WHERE id=?').run(omitted.id);
   console.log('Registration saved');
   await id('dashboard-search-input').waitFor();
   await page.keyboard.press('F2');
@@ -56,6 +61,14 @@ try {
   await search.fill(visit.lab_no);
   await search.press('Enter');
   await id('cbc-parasite-combo').waitFor();
+  await id('cbc-coverage').getByText('Absolute Monocytes',{exact:true}).waitFor();
+  await page.getByRole('button',{name:'Sync Params'}).first().click();
+  await page.getByText('Absolute Monocytes',{exact:true}).locator('..').locator('input').first().waitFor();
+  await page.getByText('Bleeding Time',{exact:true}).first().waitFor();
+  await page.getByText('Blast Cells',{exact:true}).first().waitFor();
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM report_results WHERE registration_test_id=?').get(panel.id).n,panel.results.length);
+  assert.ok(db.prepare('SELECT id FROM report_results WHERE id=?').get(panel.results[0].id));
+  console.log('CBC gaps, extra sections and additive sync checked');
   const autosave = page.waitForResponse(r=>r.url().endsWith('/registrations/'+visit.id+'/reports')&&r.request().method()==='PUT');
   const hb = page.locator('[data-param-id]').filter({hasText:'Hemoglobin (Hb)'}).locator('input').first();
   await hb.fill('13.5');

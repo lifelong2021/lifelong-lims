@@ -24,6 +24,12 @@ export function practicePanels(db) {
     }
     if(code==='CBC'){
       for(const [n,u] of [['RDW-CV','%'],['RDW-SD','fL'],['MPV','fL'],['PDW',''],['PCT','%'],['Reticulocytes','%']])field(counts,n,'number','',u);
+      for(const name of ['Neutrophils','Lymphocytes','Eosinophils','Monocytes','Basophils'])
+        field('ABSOLUTE COUNTS','Absolute '+name,'number','','cells/cu.mm');
+      for(const name of ['Bleeding Time','Clotting Time']) field('BT & CT',name,'text','','min:sec');
+      field('BLOOD GROUP','Blood Group');
+      field('SMEAR STUDY','WBC Morphology');
+      field('SMEAR STUDY','Smear Study');
       field(diff,'Band Cells','number','','%');
       for(const n of ['RBC','Platelet in Smear','Parasites','Remarks','Advice']) field('SMEAR STUDY',n);
       field('ESR','ESR 1st Hour','number','','mm');
