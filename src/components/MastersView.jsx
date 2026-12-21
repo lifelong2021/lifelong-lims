@@ -10,13 +10,16 @@ import { processSignatureImageToTransparentPng } from '../utils/signatureProcess
 export default function MastersView({
   section, // 'test-master' | 'doctor-master' | 'outsource-master' | 'outsource-track' | 'user-master' | 'settings'
   onNavigate,
-  testsMaster,
+  testsMaster: allTests,
   doctorsMaster,
   outsourceLabs,
   settings,
   currentUser,
   onRefreshAll
 }) {
+  const testsMaster = allTests.filter(t=>t.is_active !== 0);
+  const needsSetup = t=>!t.linked_count && !t.parameters?.length;
+  const [onlyUnconfigured,setOnlyUnconfigured]=useState(false);
   // Test Master State
   const [testSearch, setTestSearch] = useState('');
   const [editingTest, setEditingTest] = useState(null);
@@ -311,6 +314,7 @@ export default function MastersView({
   ];
 
   const filteredTests = testsMaster.filter(t => {
+    if (onlyUnconfigured && !needsSetup(t)) return false;
     const q = testSearch.trim().toLowerCase();
     if (!q) return true;
     return t.name.toLowerCase().includes(q) || t.code.toLowerCase().includes(q) || t.department.toLowerCase().includes(q);
@@ -345,7 +349,7 @@ export default function MastersView({
           <div className="bg-white rounded-xl border border-slate-200 p-3 flex flex-wrap items-center justify-between gap-2 shadow-2xs">
             <div>
               <h2 className="text-base font-bold text-slate-900">Test Master &amp; Parameter Reference Ranges</h2>
-              <p className="text-xs text-slate-500">Manage single tests, multi-parameter panels, prices, and gender/age normal ranges</p>
+              <p className="text-xs text-slate-500">{filteredTests.length} of {testsMaster.length} active tests · <label className="cursor-pointer text-amber-800"><input type="checkbox" checked={onlyUnconfigured} onChange={e=>setOnlyUnconfigured(e.target.checked)} /> Needs parameter setup ({testsMaster.filter(needsSetup).length})</label></p>
             </div>
             <div className="flex items-center gap-2">
               <div className="relative">
@@ -706,7 +710,7 @@ export default function MastersView({
                           </div>
                         </div>
                       ) : (
-                        <span>{(t.parameters || []).length}</span>
+                        needsSetup(t) ? <span className="text-amber-800 bg-amber-50 px-2 py-1 rounded text-[11px]">Setup needed</span> : <span>{t.parameters.length}</span>
                       )}
                     </td>
                     <td className="py-2 px-3">
