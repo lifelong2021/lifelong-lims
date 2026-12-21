@@ -11,6 +11,7 @@ if (!server.listening) await once(server,'listening');
 const password = randomUUID();
 const user=db.prepare("SELECT * FROM staff_users WHERE role='ADMIN' LIMIT 1").get();
 db.prepare('UPDATE staff_users SET password_hash=? WHERE id=?').run(hashSecret(password),user.id);
+db.prepare('UPDATE lab_settings SET control_center_password_hash=? WHERE id=1').run(hashSecret(password));
 let browser;
 try {
   browser=await chromium.launch({channel:'chrome',headless:true});
@@ -25,6 +26,19 @@ try {
   await id('signin-submit-btn').click();
   await id('dashboard-search-input').waitFor();
   console.log('Dashboard ready');
+  await id('menu-trigger-utility').click();
+  await id('menu-dropdown-utility').getByText(/Control Center/).first().click();
+  await id('cc-password-input').fill(password);
+  await id('cc-unlock-btn').click();
+  await id('cc-tab-workspace').click();
+  await page.getByLabel('Table spacing').selectOption('compact');
+  await page.getByLabel('Draft autosave delay').selectOption('400');
+  await id('cc-save-btn').click();
+  await page.locator('.lims-shell[data-density="compact"]').waitFor();
+  assert.equal(JSON.parse(db.prepare('SELECT control_center_config FROM lab_settings WHERE id=1').get().control_center_config).draft_delay,400);
+  await page.keyboard.press('Escape');
+  await id('cc-tab-workspace').waitFor({state:'hidden'});
+  console.log('Workspace settings saved and applied');
   const old = db.prepare("SELECT * FROM registration_tests WHERE test_code='CBC' AND result_status='VERIFIED' LIMIT 1").get();
   assert.ok(old);
   const base='http://127.0.0.1:'+server.address().port+'/api/';

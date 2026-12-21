@@ -2177,6 +2177,8 @@ app.put('/api/control-center', (req, res) => {
   let existingCfg = {};
   try { existingCfg = JSON.parse(row?.control_center_config || '{}'); } catch { existingCfg = {}; }
   const mergedCfg = { ...DEFAULT_CONTROL_CENTER_CONFIG, ...existingCfg, ...(config || {}) };
+  if (mergedCfg.report_font_size!=null && !(Number(mergedCfg.report_font_size)>=7.5 && Number(mergedCfg.report_font_size)<=10.5))
+    return res.status(400).json({error:'Choose a report size between 7.5 and 10.5 pt.'});
   const nextHash = new_control_password && String(new_control_password).trim()
     ? hashSecret(String(new_control_password).trim())
     : (row?.control_center_password_hash || '');

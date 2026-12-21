@@ -66,7 +66,7 @@ export default function ControlCenterModal({
   const [infoMsg, setInfoMsg] = useState('');
 
   useEffect(() => {
-    if (!settings) return;
+    if (!settings || unlocked) return;
     setCfg({ ...DEFAULT_CFG, ...(settings.control_center_config || {}) });
     setSig1(settings.pathologist_name || '');
     setSig2(settings.pathologist_qual || '');

@@ -213,6 +213,10 @@ export default function ParameterSettingsModal({
     if (!targetTestId) return;
     const name = prompt('Enter new Parameter Name:');
     if (!name || !name.trim()) return;
+    if (paramsList.some(p=>p.test_id===targetTestId && p.name.trim().toLowerCase()===name.trim().toLowerCase())) {
+      alert('This parameter already exists in the selected test.');
+      return;
+    }
     const created = await apiFetch(`/tests/${targetTestId}/parameters`, {
       method: 'POST',
       body: {
@@ -226,7 +230,8 @@ export default function ParameterSettingsModal({
     });
     setFilterText('');
     await loadParameters(created.id);
-    if (onSaved) onSaved(created);
+    await onSaved?.(created);
+    setSavedMsg('Added to Test Master. Use Sync Params for existing drafts.');
   };
 
   const handleDeleteParam = async () => {
