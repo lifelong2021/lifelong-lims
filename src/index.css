@@ -28,3 +28,25 @@
     display: none !important;
   }
 }
+
+@media screen {
+  .lims-shell {background: #eef3f8; color:#172f47; font-variant-numeric:tabular-nums; accent-color:#087c86}
+  .lims-shell > header {background:linear-gradient(105deg,#0b1d34,#123652 75%,#0b4051);border-bottom:2px solid #1c9eaa;box-shadow:0 2px 8px #15395a21}
+  .lims-shell :is([data-test-id],.shadow-sm,.shadow-2xs) {border-color:#d7e1ec;box-shadow:0 2px 6px #15395a08,0 5px 16px #15395a05}
+  .lims-shell [data-test-id]>div:first-child {background:#183752;padding-block:9px;border-radius:11px 11px 0 0}
+  .lims-shell [data-test-id]>div:first-child>div {flex-wrap:wrap}
+  .lims-shell [data-test-id]>div:first-child button {padding:5px 9px;font-size:11px}
+  .lims-shell [data-testid="cbc-coverage"] {background:#edf8f7;color:#12585c;border-bottom:1px solid #d5ebe9}
+  .lims-shell [data-param-id]:focus-within {background:#e4f5fa}
+  .lims-shell :is(input,select,textarea,button) {transition:border-color .12s,box-shadow .12s,background-color .12s}
+  .lims-shell :is(input,select,textarea,button):focus-visible {outline:2px solid #008397;outline-offset:1px;box-shadow:0 0 0 4px #0092a119}
+  .lims-shell button:disabled {cursor:default;opacity:.58}
+  .lims-shell thead.bg-slate-200 {background:#e8eff6;color:#334e68}
+  .lims-shell [role=dialog] > div {border-radius:16px;border:1px solid #c3d2df}
+  .lims-shell [role=dialog] tbody tr.bg-sky-600 {background:#066c77}
+  .lims-shell [role=dialog] input:not([type=checkbox]) {border-color:#bfcedc;border-radius:6px}
+  .lims-shell[data-density=compact] :is(td,[data-param-id]) {padding-block:2px}
+  .lims-shell[data-density=relaxed] :is(td,[data-param-id]) {padding-block:8px;font-size:13px}
+  .lims-shell[data-contrast=high] :is(input,select,textarea) {border-color:#596f85}
+  .lims-shell[data-contrast=high] :is(.text-slate-400,.text-slate-500):not(header *) {color:#40556a}
+}

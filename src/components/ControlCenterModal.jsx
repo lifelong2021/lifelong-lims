@@ -6,6 +6,7 @@ import { apiFetch } from '../utils/api.js';
 import { processSignatureImageToTransparentPng } from '../utils/signatureProcessor.js';
 
 const DEFAULT_CFG = {
+  ui_density:'standard', high_contrast:false, draft_delay:700, cbc_table:false,
   default_payment_mode: 'Cash',
   allow_rate_editing: true,
   password_for_discount: '',
@@ -177,6 +178,7 @@ export default function ControlCenterModal({
     { id: 'report-print', label: 'Report Print', color: 'text-emerald-700' },
     { id: 'report-print-2', label: 'Report Print-2', color: 'text-amber-700' },
     { id: 'page-setup', label: 'Page Setup', color: 'text-purple-700' },
+    { id: 'workspace', label:'Workspace', color:'text-teal-700' },
     { id: 'general', label: 'General', color: 'text-pink-700' }
   ];
 
@@ -523,6 +525,29 @@ export default function ControlCenterModal({
                 </div>
               )}
 
+              {tab === 'workspace' && (
+                <section className="grid md:grid-cols-2 gap-4 text-xs">
+                  <div className="bg-white rounded-xl border border-slate-200 p-4 space-y-4">
+                    <h3 className="font-bold text-sm">Desktop appearance</h3>
+                    <label className="block">Table spacing
+                      <select disabled={!unlocked} value={cfg.ui_density} onChange={e=>setField('ui_density',e.target.value)} className="block w-full mt-2 p-2 border rounded">
+                        <option value="compact">Compact</option><option value="standard">Standard</option><option value="relaxed">Comfortable</option>
+                      </select>
+                    </label>
+                    <CheckItem k="high_contrast" label="Stronger field borders and text" />
+                  </div>
+                  <div className="bg-white rounded-xl border border-slate-200 p-4 space-y-4">
+                    <h3 className="font-bold text-sm">Results workspace</h3>
+                    <CheckItem k="cbc_table" label="Open CBC in table view" sub="See full units, methods and reference intervals. Switch back to the grid during entry." />
+                    <label className="block">Draft autosave delay
+                      <select disabled={!unlocked} value={cfg.draft_delay} onChange={e=>setField('draft_delay',Number(e.target.value))} className="block w-full mt-2 p-2 border rounded">
+                        <option value="400">Fast · 0.4 seconds</option><option value="700">Standard · 0.7 seconds</option><option value="1500">After 1.5 seconds</option>
+                      </select>
+                    </label>
+                    <span className="block text-slate-600">Applies when automatic draft saving is enabled in Report Entry.</span>
+                  </div>
+                </section>
+              )}
               {tab === 'general' && (
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
                   <div className="p-3 rounded-lg border border-slate-200 bg-white space-y-2.5">

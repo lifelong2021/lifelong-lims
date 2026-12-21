@@ -123,6 +123,11 @@ export default function ParameterSettingsModal({
   const [saving, setSaving] = useState(false);
   const [savedMsg, setSavedMsg] = useState('');
 
+  const original = paramsList.find(p=>p.id===selected?.id);
+  const dirty = !!original && (JSON.stringify(selected)!==JSON.stringify(original) ||
+    JSON.stringify(neonateRows)!==JSON.stringify(parseNeonates(original.neonate_ranges)));
+  const canLeave = () => !saving && (!dirty || window.confirm('Discard unsaved parameter changes?'));
+  const closeEditor = () => { if (canLeave()) onClose(); };
   const allUnitsAlpha = useMemo(() => {
     const map = new Map();
     for (const u of STANDARD_LAB_UNITS) map.set(u, u);
@@ -160,27 +165,30 @@ export default function ParameterSettingsModal({
       if (e.key === 'Escape') {
         e.preventDefault();
         e.stopPropagation();
-        onClose();
+        closeEditor();
       }
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
-  }, [onClose]);
+  }, [onClose,dirty,saving]);
 
   const handleSelectRow = (row) => {
+    if (!canLeave()) return;
     setSavedMsg('');
     setSelected({ ...row });
     setNeonateRows(parseNeonates(row.neonate_ranges));
   };
 
   const handleSave = async () => {
-    if (!selected) return;
+    if (!selected || saving) return;
     setSaving(true);
     setSavedMsg('');
     try {
       const payload = {
         ...selected,
-        neonate_ranges: neonateRows,
+        name: selected.name.trim(),
+        options: [...new Set((selected.options || '').split(/[,\r\n]+/).map(v=>v.trim()).filter(Boolean))].join(','),
+        neonate_ranges: neonateRows.filter(r=>r.max_days || r.min!=='' || r.max!=='' || r.text).sort((a,b)=>a.max_days-b.max_days),
         sync_registration_id: registrationId || null
       };
       const updated = await apiFetch(`/parameters/${selected.id}`, {
@@ -188,9 +196,10 @@ export default function ParameterSettingsModal({
         body: payload
       });
       setSelected({ ...updated });
+      setNeonateRows(parseNeonates(updated.neonate_ranges));
       setParamsList(prev => prev.map(p => (p.id === updated.id ? updated : p)));
       setSavedMsg(`Updated "${updated.name}"!`);
-      if (onSaved) onSaved(updated);
+      await onSaved?.(updated);
     } catch (err) {
       alert(`Failed to update parameter: ${err.message}`);
     } finally {
@@ -199,6 +208,7 @@ export default function ParameterSettingsModal({
   };
 
   const handleAddParam = async () => {
+    if (!canLeave()) return;
     const targetTestId = selected?.test_id || testId;
     if (!targetTestId) return;
     const name = prompt('Enter new Parameter Name:');
@@ -206,14 +216,15 @@ export default function ParameterSettingsModal({
     const created = await apiFetch(`/tests/${targetTestId}/parameters`, {
       method: 'POST',
       body: {
-        sort_order: paramsList.length + 1,
+        sort_order: 1 + Math.max(0,...paramsList.filter(p=>p.test_id===targetTestId).map(p=>p.sort_order || 0)),
         section_name: selected?.section_name || '',
         name: name.trim(),
         unit: '',
         input_type: 'number',
-        print_if_blank: 1
+        print_if_blank: 0
       }
     });
+    setFilterText('');
     await loadParameters(created.id);
     if (onSaved) onSaved(created);
   };
@@ -233,7 +244,7 @@ export default function ParameterSettingsModal({
       (p.name || '').toLowerCase().includes(q) ||
       (p.section_name || '').toLowerCase().includes(q) ||
       (p.test_name || '').toLowerCase().includes(q) ||
-      (p.unit || '').toLowerCase().includes(q)
+      [p.unit,p.report_name,p.test_code,p.method].some(x=>String(x||'').toLowerCase().includes(q))
     );
   }, [paramsList, filterText]);
 
@@ -245,8 +256,8 @@ export default function ParameterSettingsModal({
   ];
 
   return (
-    <div className="fixed inset-0 bg-slate-900/70 z-50 flex items-center justify-center p-3">
-      <div className="bg-slate-100 rounded-xl shadow-2xl border border-slate-400 w-full max-w-4xl max-h-[92vh] flex flex-col overflow-hidden text-xs">
+    <div role="dialog" aria-label="Parameter settings" data-modal="true" data-submodal="true" onKeyDown={e=>{if((e.ctrlKey || e.metaKey) && e.key.toLowerCase()==='s'){e.preventDefault();handleSave();}}} className="fixed inset-0 bg-slate-900/70 z-50 flex items-center justify-center p-3">
+      <div className="bg-slate-100 rounded-xl shadow-2xl border border-slate-400 w-full max-w-6xl h-[92vh] flex flex-col overflow-hidden text-xs">
         {/* Title Bar */}
         <div className="px-3.5 py-2 bg-gradient-to-r from-sky-900 to-slate-900 text-white flex items-center justify-between shrink-0">
           <div className="flex items-center gap-2 font-bold text-sm">
@@ -259,12 +270,13 @@ export default function ParameterSettingsModal({
             )}
           </div>
           <div className="flex items-center gap-2">
-            {savedMsg && (
+            {dirty && <span className="text-amber-200 text-xs">Unsaved changes · Ctrl+S</span>}
+            {!dirty && savedMsg && (
               <span className="px-2 py-0.5 bg-emerald-600 text-white rounded text-[11px] font-semibold flex items-center gap-1">
                 <CheckCircle2 className="w-3 h-3" /> {savedMsg}
               </span>
             )}
-            <button onClick={onClose} className="p-1 text-slate-300 hover:text-white cursor-pointer" title="Close (Esc)">
+            <button onClick={closeEditor} className="p-1 text-slate-300 hover:text-white cursor-pointer" title="Close (Esc)">
               <X className="w-4 h-4" />
             </button>
           </div>
@@ -295,7 +307,7 @@ export default function ParameterSettingsModal({
                 <input
                   type="checkbox"
                   checked={scopeAll}
-                  onChange={e => setScopeAll(e.target.checked)}
+                  onChange={e => canLeave() && setScopeAll(e.target.checked)}
                 />
                 Show All Tests&apos; Parameters
               </label>
@@ -352,14 +364,14 @@ export default function ParameterSettingsModal({
                     <label className="col-span-2 font-semibold text-blue-900">3. Screen Name</label>
                     <input
                       type="text"
-                      value={selected.name || ''}
+                      aria-label="Parameter name" value={selected.name || ''}
                       onChange={e => setSelected(s => ({ ...s, name: e.target.value }))}
                       className="col-span-4 border border-slate-300 rounded px-2 py-1 font-bold bg-white"
                     />
                     <label className="col-span-2 font-semibold text-slate-700 text-right pr-1">Report Name</label>
                     <input
                       type="text"
-                      value={selected.report_name || ''}
+                      aria-label="Report display name" value={selected.report_name || ''}
                       onChange={e => setSelected(s => ({ ...s, report_name: e.target.value }))}
                       placeholder="Same as Screen Name if blank"
                       className="col-span-4 border border-slate-300 rounded px-2 py-1 bg-white"
@@ -411,7 +423,7 @@ export default function ParameterSettingsModal({
                       type="text"
                       value={selected.formula || ''}
                       onChange={e => setSelected(s => ({ ...s, formula: e.target.value }))}
-                      placeholder="Optional calculation formula / hint"
+                      placeholder="Reference only · formulas entered here are not executed"
                       className="col-span-10 border border-slate-300 rounded px-2 py-1 font-mono text-[11px] bg-white"
                     />
                   </div>
@@ -441,7 +453,7 @@ export default function ParameterSettingsModal({
                           checked={selected.print_if_blank !== 0}
                           onChange={e => setSelected(s => ({ ...s, print_if_blank: e.target.checked ? 1 : 0 }))}
                         />
-                        Print With Blank Result
+                        Print empty row
                       </label>
                       <label className="flex items-center gap-1.5 font-medium text-slate-800 cursor-pointer">
                         <input
@@ -449,7 +461,7 @@ export default function ParameterSettingsModal({
                           checked={Boolean(selected.hide_from_print)}
                           onChange={e => setSelected(s => ({ ...s, hide_from_print: e.target.checked ? 1 : 0 }))}
                         />
-                        Do Not Print With Result Also
+                        Hide on PDF
                       </label>
                     </div>
 
@@ -484,7 +496,7 @@ export default function ParameterSettingsModal({
 
                   <div>
                     <label className="block font-semibold text-blue-900 mb-1">
-                      Dropdown Options (comma-separated, e.g. <span className="font-mono text-slate-600">Negative,Positive</span>)
+                      Dropdown Options (comma or new line, e.g. <span className="font-mono text-slate-600">Negative,Positive</span>)
                     </label>
                     <textarea
                       rows={3}
@@ -728,13 +740,14 @@ export default function ParameterSettingsModal({
           <table className="w-full text-left border-collapse text-xs">
             <thead className="sticky top-0 bg-slate-200 text-slate-700 text-[11px] font-bold border-b border-slate-300">
               <tr>
-                <th className="py-1.5 px-2 w-14">Show</th>
-                <th className="py-1.5 px-2 w-16">Pindex</th>
+                <th className="py-1.5 px-2 w-14">Order</th>
+                <th className="py-1.5 px-2 w-16">Print #</th>
                 <th className="py-1.5 px-2">Group Header</th>
                 <th className="py-1.5 px-2">Parameter Name</th>
                 {scopeAll && <th className="py-1.5 px-2">Test</th>}
                 <th className="py-1.5 px-2 w-20">Unit</th>
-                <th className="py-1.5 px-2 w-28">Male Range</th>
+                <th className="py-1.5 px-2 w-28">Male range</th>
+                <th className="px-2">Female range</th><th className="px-2">Child range</th><th className="px-2">PDF</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -756,6 +769,9 @@ export default function ParameterSettingsModal({
                     {scopeAll && <td className="py-1 px-2 text-[11px] opacity-85">{row.test_code}</td>}
                     <td className="py-1 px-2">{row.unit || '-'}</td>
                     <td className="py-1 px-2 text-[11px]">{maleRange}</td>
+                    <td className="px-2">{row.female_range_text || [row.female_min,row.female_max].map(x=>x??'–').join(' – ')}</td>
+                    <td className="px-2">{[row.child_min,row.child_max].map(x=>x??'–').join(' – ')}</td>
+                    <td className="px-2">{row.hide_from_print?'Hidden':row.print_if_blank?'Always':'If filled'}</td>
                   </tr>
                 );
               })}
@@ -782,15 +798,15 @@ export default function ParameterSettingsModal({
           <div className="flex items-center gap-1.5">
             <button
               type="button"
-              onClick={handleAddParam}
+              disabled={saving} onClick={()=>handleAddParam().catch(err=>alert(err.message))}
               className="px-3 py-1 bg-white hover:bg-slate-50 border border-slate-300 rounded font-semibold text-emerald-700 flex items-center gap-1 cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5" /> Add Param
             </button>
             <button
               type="button"
-              onClick={handleDeleteParam}
-              disabled={!selected}
+              onClick={()=>handleDeleteParam().catch(err=>alert(err.message))}
+              disabled={!selected || saving}
               className="px-3 py-1 bg-white hover:bg-rose-50 border border-slate-300 rounded font-semibold text-rose-700 flex items-center gap-1 cursor-pointer disabled:opacity-50"
             >
               <Trash2 className="w-3.5 h-3.5" /> Delete
@@ -805,7 +821,7 @@ export default function ParameterSettingsModal({
             </button>
             <button
               type="button"
-              onClick={onClose}
+              onClick={closeEditor}
               className="px-3 py-1 bg-white hover:bg-slate-100 border border-slate-300 rounded font-semibold text-slate-800 cursor-pointer"
             >
               Close

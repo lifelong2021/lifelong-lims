@@ -312,6 +312,7 @@ export default function App() {
   // Global F1-F12 Shortcuts + Esc returns to Main Screen (F8 inside Report Entry is handled by ReportEntryView for Parameter Settings)
   useEffect(() => {
     const onKeyDown = (e) => {
+      if (document.querySelector('[aria-label="Parameter settings"]')) return;
       if (e.key === 'Escape') {
         if (e.defaultPrevented) return;
         if (document.querySelector('[data-submodal="true"]')) return;
@@ -421,7 +422,7 @@ export default function App() {
   }
 
   return (
-    <div className="h-screen flex flex-col overflow-hidden bg-slate-100">
+    <div data-density={settings?.control_center_config?.ui_density || 'standard'} data-contrast={settings?.control_center_config?.high_contrast ? 'high':'normal'} className="lims-shell h-screen flex flex-col overflow-hidden bg-slate-100">
       {/* Top Bar with Structured LIMS Menus */}
       <TopMenuBar
         activeView={activeView}

@@ -633,6 +633,17 @@ export default function ReportEntryView({
     onProceed();
   };
 
+  const [tableOverride,setTableOverride]=useState(null);
+  const tableView=tableOverride ?? Boolean(cc.cbc_table);
+  const openSettings=async meta=>{
+    if (paramSettingsModal || saving) return;
+    if (saveVersionRef.current!==lastSavedVersionRef.current && !await persistDraftSilently()) {
+      setMessage('Error saving results. Resolve this before opening F8.');
+      return;
+    }
+    setParamSettingsModal(meta);
+  };
+
   // Press F8 inside Report Entry to open F8 - Parameter Settings for the active parameter/test
   useEffect(() => {
     const onF8 = (e) => {
@@ -644,7 +655,7 @@ export default function ReportEntryView({
       const targetTestId = meta?.testId || firstTest?.test_id || null;
       const targetTestName = meta?.testName || firstTest?.test_name || '';
       const targetParamId = meta?.parameterId || firstTest?.results?.[0]?.parameter_id || null;
-      setParamSettingsModal({
+      openSettings({
         testId: targetTestId,
         testName: targetTestName,
         parameterId: targetParamId
@@ -652,13 +663,14 @@ export default function ReportEntryView({
     };
     window.addEventListener('keydown', onF8, true);
     return () => window.removeEventListener('keydown', onF8, true);
-  }, [tests]);
+  }, [tests,paramSettingsModal,saving]);
 
   const handleEntryFocusCapture = (e) => {
     const el = e.target;
     if (!el) return;
     const card = el.closest('[data-test-id]');
     const row = el.closest('[data-param-id]');
+    if (card && !row && el.closest("button")) return;
     if (card || row) {
       focusedMetaRef.current = {
         testId: card ? Number(card.dataset.testId) : null,
@@ -1164,9 +1176,9 @@ export default function ReportEntryView({
     if (saveVersionRef.current === lastSavedVersionRef.current) return;
     const timer = setTimeout(() => {
       persistDraftSilently({ expandAll: false });
-    }, 700);
+    }, Number(cc.draft_delay) || 700);
     return () => clearTimeout(timer);
-  }, [changeTick, reg?.id, cc.auto_save_drafts]);
+  }, [changeTick, reg?.id, cc.auto_save_drafts,cc.draft_delay]);
 
   const getNowTimestamp = () => {
     const d = new Date();
@@ -1684,6 +1696,15 @@ export default function ReportEntryView({
                       </div>
                     );
                   }
+                  if (r.input_type==='select' && r.options) return (
+                    <label key={r.id} data-param-id={r.parameter_id} className="flex items-center justify-between gap-2 border-b border-slate-100 px-2 py-1 text-xs">
+                      {r.parameter_name}
+                      <select className="w-1/2 border rounded p-1" value={r.result_value || ''} data-t-idx={tIdx} data-r-idx={rIdx}
+                        onChange={e=>handleValueChange(tIdx,rIdx,e.target.value)}>
+                        <option value=""></option>
+                        {[...new Set([...r.options.split(','),r.result_value].map(s=>String(s||'').trim()).filter(Boolean))].map(opt=><option key={opt}>{opt}</option>)}
+                      </select>
+                    </label>);
                   const expandedHint = expandShorthandValue(r, r.result_value);
                   const showExpandedHint = expandedHint !== String(r.result_value ?? '').trim();
                   return (
@@ -2049,7 +2070,7 @@ export default function ReportEntryView({
                 const notes = indexed.filter(x => !x.r.section_name && ['remarks', 'advice'].includes(x.r.parameter_name.toLowerCase()));
 
                 const renderUrineDropdownRow = ({ r, rIdx }) => {
-                  const baseOpts = (r.options || '').split(',').map(s => s.trim()).filter(Boolean);
+                  const baseOpts = (r.input_type==='select' && r.options || '').split(',').map(s => s.trim()).filter(Boolean);
                   const pLow = (r.parameter_name || '').toLowerCase();
                   const opts = baseOpts.length > 0
                     ? baseOpts
@@ -2170,7 +2191,7 @@ export default function ReportEntryView({
                   <div className="flex items-center gap-2">
                     <button
                       type="button"
-                      onClick={() => setParamSettingsModal({
+                      onClick={() => openSettings({
                         testId: t.test_id,
                         testName: t.test_name,
                         parameterId: focusedMetaRef.current?.testId === t.test_id
@@ -2234,7 +2255,7 @@ export default function ReportEntryView({
                 </div>
 
                 {layout && <div data-testid="cbc-coverage" className="px-3 py-2 bg-sky-50 text-xs text-sky-950">
-                  <strong>CBC · {layout.total - layout.missing.length} of {layout.total} Test Master parameters on file</strong>
+                  <button type="button" className="mr-3 bg-white border rounded px-2 py-1 font-semibold" onClick={()=>setTableOverride(!tableView)}>{tableView?"Show grid":"Show table"}</button><strong>CBC · {layout.total - layout.missing.length} of {layout.total} Test Master parameters on file</strong>
                   {layout.missing.length > 0 && <>
                     <span className="ml-2">{layout.locked ? 'Verified copy · these fields were absent from the original and will not print.' : 'Use Sync Params to add the missing fields. Entered results are kept.'}</span>
                     <div className="grid md:grid-cols-3 gap-2 mt-2">
@@ -2246,7 +2267,8 @@ export default function ReportEntryView({
                     </div>
                   </>}
                 </div>}
-                {isCbcCompact ? <fieldset disabled={layout?.locked} className="min-w-0">{renderCbcGrid()}</fieldset> : isUrineCompact ? renderUrineGrid() : (
+                <fieldset disabled={layout?.locked} className="min-w-0">
+                {isCbcCompact && !tableView ? renderCbcGrid() : isUrineCompact ? renderUrineGrid() : (
                 <table className="w-full text-left border-collapse text-xs">
                   <thead>
                     <tr className="bg-slate-100 text-slate-600 text-[11px] uppercase border-b border-slate-200">
@@ -2505,7 +2527,7 @@ export default function ReportEntryView({
                                     </select>
                                   </div>
                                 );
-                              })() : r.options ? (
+                              })() : r.input_type==='select' && r.options ? (
                                 <TypableSearchCombo
                                   value={r.result_value || ''}
                                   options={r.options.split(',').map(s => s.trim()).filter(Boolean)}
@@ -2558,6 +2580,7 @@ export default function ReportEntryView({
                   </tbody>
                 </table>
                 )}
+                </fieldset>
 
                 <div className="p-2 bg-slate-50 border-t border-slate-100">
                   <input
@@ -2694,6 +2717,7 @@ export default function ReportEntryView({
               const refreshed = await apiFetch(`/registrations/${reg.id}`);
               setReg(refreshed);
               setTests(refreshed.tests || []);
+              onSaved?.(refreshed);
             }
           }}
           onClose={() => setParamSettingsModal(null)}

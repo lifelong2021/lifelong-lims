@@ -670,6 +670,28 @@ app.post('/api/tests', (req, res) => {
   }
 });
 
+function validateParameter(p) {
+  if (Array.isArray(p.neonate_ranges)) {
+    const seen = new Set();
+    for (const row of p.neonate_ranges) {
+      if (!Number.isInteger(+row.max_days) || +row.max_days<=0 || seen.has(+row.max_days))
+        throw new Error('Enter a unique positive day limit for each neonatal range.');
+      seen.add(+row.max_days);
+      if (!row.text && (row.min==='' || row.max==='' || !(Number(row.min)<=Number(row.max))))
+        throw new Error('Each neonatal range needs text or valid lower and upper values.');
+    }
+  }
+  if (!String(p.name || '').trim()) throw new Error('Parameter name is required.');
+  for (const [group,lo,hi] of [['Male','male_min','male_max'],['Female','female_min','female_max'],['Child','child_min','child_max'],['Critical','critical_low','critical_high']]) {
+    const bounds = [p[lo],p[hi]].filter(x=>x!=null && x!=='').map(Number);
+    if (bounds.some(x=>!Number.isFinite(x)) || bounds[0]>bounds[1]) throw new Error(group+' range is invalid. Check lower and upper values.');
+  }
+}
+function removeParameter(id) {
+  if (db.prepare('SELECT 1 FROM report_results WHERE parameter_id=? LIMIT 1').get(id))
+    throw new Error('This parameter has report history. Keep it in Test Master to preserve its links.');
+  db.prepare('DELETE FROM test_parameters WHERE id=?').run(id);
+}
 app.put('/api/tests/:id', (req, res) => {
   const t = req.body;
   const testId = Number(req.params.id);
@@ -686,14 +708,18 @@ app.put('/api/tests/:id', (req, res) => {
       t.default_outsource_lab_id || null, Number(t.outsource_cost || 0), t.notes || '', t.is_active === 0 ? 0 : 1,
       testId
     );
-    db.prepare('DELETE FROM test_parameters WHERE test_id = ?').run(testId);
+    const remaining = new Set(db.prepare('SELECT id FROM test_parameters WHERE test_id=?').all(testId).map(p=>p.id));
+    const edit = db.prepare(`UPDATE test_parameters SET sort_order=?, section_name=?, name=?, unit=?, input_type=?, options=?,
+      male_min=?,male_max=?,female_min=?,female_max=?,child_min=?,child_max=?,normal_text=?,method=? WHERE id=? AND test_id=?`);
     const insertParam = db.prepare(`
       INSERT INTO test_parameters (test_id, sort_order, section_name, name, unit, input_type, options, male_min, male_max, female_min, female_max, child_min, child_max, normal_text, method)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
-    (t.parameters || []).forEach((p, idx) => {
-      insertParam.run(
-        testId, idx + 1, p.section_name || '', p.name, p.unit || '', p.input_type || 'number', p.options || '',
+    if (Array.isArray(t.parameters)) {
+    t.parameters.forEach((p, idx) => {
+      validateParameter(p);
+      const values = [
+        Number(p.sort_order || idx + 1), p.section_name || '', p.name, p.unit || '', p.input_type || 'number', p.options || '',
         p.male_min === '' || p.male_min === null || p.male_min === undefined ? null : Number(p.male_min),
         p.male_max === '' || p.male_max === null || p.male_max === undefined ? null : Number(p.male_max),
         p.female_min === '' || p.female_min === null || p.female_min === undefined ? null : Number(p.female_min),
@@ -701,8 +727,16 @@ app.put('/api/tests/:id', (req, res) => {
         p.child_min === '' || p.child_min === null || p.child_min === undefined ? null : Number(p.child_min),
         p.child_max === '' || p.child_max === null || p.child_max === undefined ? null : Number(p.child_max),
         p.normal_text || '', p.method || ''
-      );
+      ];
+      if (!p.id) insertParam.run(testId,...values);
+      else {
+        if (!remaining.delete(Number(p.id))) throw new Error('Parameter list changed. Reopen Test Master.');
+        edit.run(...values,p.id,testId);
+      }
     });
+    for (const id of remaining) removeParameter(id);
+    }
+
     db.exec('COMMIT');
     const updated = attachMetaToTest(db.prepare('SELECT t.*, ol.name as outsource_lab_name FROM tests t LEFT JOIN outsource_labs ol ON t.default_outsource_lab_id = ol.id WHERE t.id = ?').get(testId));
     res.json(updated);
@@ -746,6 +780,7 @@ app.post('/api/tests/:testId/parameters', (req, res) => {
   const p = req.body;
   const toNum = (v) => (v === '' || v === null || v === undefined ? null : Number(v));
   const neoJson = typeof p.neonate_ranges === 'string' ? p.neonate_ranges : JSON.stringify(p.neonate_ranges || []);
+  try {validateParameter(p);} catch(err){return res.status(400).json({error:err.message});}
   const info = db.prepare(`
     INSERT INTO test_parameters (
       test_id, sort_order, section_name, name, unit, input_type, options,
@@ -773,6 +808,7 @@ app.put('/api/parameters/:id', (req, res) => {
 
   db.exec('BEGIN');
   try {
+    validateParameter(p);
     db.prepare(`
       UPDATE test_parameters SET
         sort_order = ?, section_name = ?, name = ?, unit = ?, input_type = ?, options = ?,
@@ -799,11 +835,12 @@ app.put('/api/parameters/:id', (req, res) => {
       if (reg) {
         const refRange = computeRefRangeText(updatedParam, reg.gender, reg.age, reg.age_unit);
         const rrRows = db.prepare(`
-          SELECT rr.* FROM report_results rr
+          SELECT rr.*,rt.result_status,rt.verified_at FROM report_results rr
           JOIN registration_tests rt ON rr.registration_test_id = rt.id
           WHERE rt.registration_id = ? AND rr.parameter_id = ?
         `).all(reg.id, paramId);
         for (const rr of rrRows) {
+          if (cbcLocked(rr,reg)) continue;
           const newFlag = evaluateFlag(rr.result_value, updatedParam, reg.gender, reg.age, reg.age_unit);
           db.prepare(`
             UPDATE report_results SET
@@ -826,7 +863,7 @@ app.put('/api/parameters/:id', (req, res) => {
 });
 
 app.delete('/api/parameters/:id', (req, res) => {
-  db.prepare('DELETE FROM test_parameters WHERE id = ?').run(req.params.id);
+  try { removeParameter(req.params.id); } catch(err) {return res.status(409).json({error:err.message});}
   res.json({ ok: true });
 });
 
