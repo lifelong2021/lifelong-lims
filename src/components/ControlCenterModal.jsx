@@ -433,6 +433,26 @@ export default function ControlCenterModal({
                   <div className="p-3 rounded-lg border border-slate-200 bg-white space-y-2">
                     <div className="font-bold text-slate-800">Margins, Font &amp; Summary Line</div>
                     <div className="grid grid-cols-2 gap-2">
+                      {[
+                        ['report_header_mm', 'Letterhead top', 9.5, 5, 65],
+                        ['report_footer_mm', 'Letterhead bottom', 43, 36, 75],
+                        ['report_left_mm', 'Table left', 14, 5, 22],
+                        ['report_right_mm', 'Table right', 18, 5, 22]
+                      ].map(([key, label, fallback, min, max]) => {
+                        const linked = key === 'report_right_mm' && cfg.equal_report_margins;
+                        return <label key={key} className="text-[11px] font-semibold text-slate-600">{label} (mm)
+                          <input type="number" step="0.5" min={min} max={max} disabled={!unlocked || Boolean(linked)}
+                            className="w-full border border-slate-300 rounded px-2 py-1 text-xs"
+                            value={linked ? cfg.report_left_mm ?? 14 : cfg[key] ?? fallback}
+                            onChange={e => setCfg({ ...cfg, [key]: e.target.value })}
+                            onBlur={e => setCfg({ ...cfg, [key]: Math.min(max, Math.max(min, Number(e.target.value || fallback))) })} />
+                        </label>;
+                      })}
+                    </div>
+                    <label className="text-xs"><input type="checkbox" disabled={!unlocked}
+                      checked={Boolean(cfg.equal_report_margins)}
+                      onChange={e => setCfg({ ...cfg, equal_report_margins: e.target.checked })} /> Equal left and right table margins</label>
+                    <div className="grid grid-cols-2 gap-2">
                       <div>
                         <label className="block text-[11px] font-semibold text-slate-600 mb-0.5">Plain Top Margin (mm)</label>
                         <input

@@ -1,3 +1,5 @@
+import { archiveReports } from '../utils/archiveReports.js';
+import { generateLabReportPdf, prepareRegHistogramsForPdf } from '../utils/pdfGenerator.js';
 import React, { useState, useEffect, useRef } from 'react';
 import {
   ClipboardCheck, CheckCircle2, Save, FileText, Printer, Search, ArrowLeft, AlertCircle, RefreshCw, Settings2, Eraser, Trash2, MessageCircle, ChevronDown
@@ -529,6 +531,19 @@ export default function ReportEntryView({
   const [saving, setSaving] = useState(false);
   const [autoSaveStatus, setAutoSaveStatus] = useState('idle'); // 'idle' | 'pending' | 'saving' | 'saved' | 'error'
   const [message, setMessage] = useState('');
+  const [archiveFolder, setArchiveFolder] = useState(null);
+  const chooseArchive = async () => {
+    if (archiveFolder) { setArchiveFolder(null); return; }
+    if (!window.showDirectoryPicker) {
+      setMessage('Folder saving requires a compatible browser on localhost or HTTPS.');
+      return;
+    }
+    try {
+      setArchiveFolder(await window.showDirectoryPicker({ mode: 'readwrite' }));
+    } catch (error) {
+      if (error.name !== 'AbortError') setMessage('Could not access the selected folder.');
+    }
+  };
   const [queueSearch, setQueueSearch] = useState('');
   const [paramSettingsModal, setParamSettingsModal] = useState(null); // { testId, testName, parameterId }
   const [extremeAlert, setExtremeAlert] = useState(null); // { tIdx, rIdx, row, value, reason, inputEl, onContinue }
@@ -1244,6 +1259,14 @@ export default function ReportEntryView({
       setTests(updated.tests || []);
       setMessage(verifyAll ? 'Report Verified & Signed successfully!' : 'Report saved automatically!');
       onSaved?.(updated);
+      if (verifyAll && archiveFolder) {
+        try {
+          const day = await archiveReports(archiveFolder, updated, settings, generateLabReportPdf, prepareRegHistogramsForPdf);
+          setMessage('Both PDFs saved in ' + archiveFolder.name + '/' + day);
+        } catch (error) {
+          setMessage('Report saved to database. PDF pair incomplete. Check folder before retrying. ' + error.message);
+        }
+      }
     } catch (e) {
       setAutoSaveStatus('error');
       setMessage(`Error: ${e.message}`);
@@ -1481,6 +1504,10 @@ export default function ReportEntryView({
                           ? 'Auto-Save Error'
                           : 'Auto-Save On'}
                 </span>
+                {canVerify && <button type="button" disabled={saving}
+                  title="Select a private folder for both PDFs after Verify & Sign. Click again to stop. Session only."
+                  className="border rounded px-2 py-1 text-xs font-semibold bg-white text-sky-800"
+                  onClick={chooseArchive}>{archiveFolder ? 'Auto PDF: ' + archiveFolder.name + ' ×' : 'Set PDF folder'}</button>}
                 <BarcodeSvg value={reg.barcode} height={24} width={1.1} fontSize={9} />
                 <button
                   data-nav="true"

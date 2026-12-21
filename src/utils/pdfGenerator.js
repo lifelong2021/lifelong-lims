@@ -783,9 +783,13 @@ export function generateLabReportPdf(reg, settings, style = 'letterhead', output
   const isLetterhead = style === 'letterhead';
 
   // Report Header strictly at TOP (y = 9.5mm) below TEST REPORT ribbon and beside top-right emblem
-  const headerStartY = isLetterhead ? 9.5 : Number(settings.plain_top_margin_mm || 10);
+  const mm = (value, fallback, min, max) => value === '' || !Number.isFinite(Number(value))
+    ? fallback : Math.min(max, Math.max(min, Number(value)));
+  const left = mm(cc.report_left_mm, 14, 5, 22);
+  const right = cc.equal_report_margins ? left : mm(cc.report_right_mm, 18, 5, 22);
+  const headerStartY = isLetterhead ? mm(cc.report_header_mm, 9.5, 5, 65) : Number(settings.plain_top_margin_mm || 10);
   const bottomMargin = isLetterhead
-    ? (settings?.signatory_signature_data ? 43 : 36)
+    ? mm(cc.report_footer_mm, settings?.signatory_signature_data ? 43 : 36, settings?.signatory_signature_data ? 43 : 36, 75)
     : Math.max(Number(settings.plain_bottom_margin_mm || 36), 34);
   const barcodeUrl = createBarcodeDataUrl(effectiveReg.barcode, 34, 1.5, true);
 
@@ -806,18 +810,18 @@ export function generateLabReportPdf(reg, settings, style = 'letterhead', output
     const barY = tableStartY;
     doc.setDrawColor(100, 116, 139);
     doc.setLineWidth(0.32);
-    doc.line(14, barY, 192, barY);
+    doc.line(left, barY, 210 - right, barY);
     doc.setDrawColor(30, 41, 59);
     doc.setLineWidth(0.38);
-    doc.line(14, barY + 6.0, 192, barY + 6.0);
+    doc.line(left, barY + 6.0, 210 - right, barY + 6.0);
 
     doc.setFont('CenturyGothic', 'bold');
     doc.setFontSize(9.0);
     doc.setTextColor(0, 0, 0);
-    doc.text('Parameter', 15.6, barY + 4.3);
-    doc.text('Result', 14 + 66 + 5.5, barY + 4.3);
-    doc.text('Unit', 14 + 66 + 42 + 1.6, barY + 4.3);
-    doc.text('Biological Ref. Interval', 14 + 66 + 42 + 22 + 1.6, barY + 4.3);
+    doc.text('Parameter', left + 1.6, barY + 4.3);
+    doc.text('Result', left + 66 + 5.5, barY + 4.3);
+    doc.text('Unit', left + 66 + 42 + 1.6, barY + 4.3);
+    doc.text('Biological Ref. Interval', left + 66 + 42 + 22 + 1.6, barY + 4.3);
   };
 
   drawPageColumnHeaderBar();
@@ -1067,7 +1071,7 @@ export function generateLabReportPdf(reg, settings, style = 'letterhead', output
     const pagesBeforeTable = doc.getNumberOfPages();
     autoTable(doc, {
       startY: cursorY,
-      margin: { top: bodyStartY, bottom: bottomMargin, left: 14, right: 18 },
+      margin: { top: bodyStartY, bottom: bottomMargin, left, right },
       rowPageBreak: 'avoid',
       columns: [
         { dataKey: 'param' },
@@ -1079,7 +1083,7 @@ export function generateLabReportPdf(reg, settings, style = 'letterhead', output
         param: { cellWidth: 66 },
         result: { cellWidth: 42, cellPadding: { left: 5.5, top: 1.55, bottom: 1.55, right: 1.5 } },
         unit: { cellWidth: 22 },
-        ref: { cellWidth: 48 }
+        ref: { cellWidth: 210 - left - right - 130 }
       },
       body: rows.map(r => r.cells),
       theme: 'plain',
