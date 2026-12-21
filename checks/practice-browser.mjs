@@ -35,6 +35,7 @@ try {
     await id('reg-test-search-input').press('Enter');
   }
   const percent=id('reg-discount-percent'), amount=id('reg-discount-input');
+  assert.equal(await percent.evaluate(el=>el.compareDocumentPosition(document.querySelector('[data-testid="reg-discount-input"]')) & Node.DOCUMENT_POSITION_FOLLOWING),4);
   await percent.fill('10');
   assert.ok(Number(await amount.inputValue())>0);
   const previous=Number(await amount.inputValue());
@@ -64,6 +65,7 @@ try {
   const plt=page.locator('[data-param-id]').filter({hasText:'Platelet Count'}).locator('input').first();
   await plt.fill('2.5');
   await id('accept-platelet-suggestion').waitFor();
+  assert.match(await id('accept-platelet-suggestion').innerText(), /ADEQUATE/);
   assert.equal(await id('cbc-smear-plt-combo').inputValue(),'');
   await id('accept-platelet-suggestion').click();
   assert.equal(await id('cbc-smear-plt-combo').inputValue(),'ADEQUATE');

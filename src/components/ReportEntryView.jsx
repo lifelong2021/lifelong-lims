@@ -1837,6 +1837,8 @@ export default function ReportEntryView({
                               title="Count-based suggestion only. Confirm after checking the smear."
                               className="text-[10px] font-semibold rounded border border-sky-300 bg-sky-50 px-1 text-sky-800"
                               onClick={() => handleValueChange(tIdx, smearPlt.rIdx, suggestedPlt)}>Confirm {suggestedPlt}</button>}
+                            {pltBase && suggestedPlt && !pltBase.toUpperCase().includes(suggestedPlt) &&
+                              <small className="text-amber-800">Check smear · count suggests {suggestedPlt}</small>}
                           </div>
                         )}
 
@@ -2314,7 +2316,10 @@ export default function ReportEntryView({
                             </tr>
                           )}
                           <tr key={r.id} data-param-id={r.parameter_id || ''} className="hover:bg-slate-50/70">
-                            <td className="py-1.5 px-3 font-medium text-slate-800 align-top">{r.parameter_name}</td>
+                            <td className="py-1.5 px-3 font-medium text-slate-800 align-top">{r.parameter_name}
+                              {/^total lipids?$/i.test(r.parameter_name.trim()) && !/direct|measured/i.test(r.method || '') &&
+                                <small className="block text-sky-800">Estimate · 2.27 × TC + TG + 62.3 (mg/dL)</small>}
+                            </td>
                             <td className="py-1.5 px-3 align-top">
                               {isParasite ? (
                                 <div className="flex items-center gap-1.5">

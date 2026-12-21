@@ -974,7 +974,7 @@ export function generateLabReportPdf(reg, settings, style = 'letterhead', output
       const rawParamLabel = r.report_name && r.report_name.trim() ? r.report_name.trim() : r.parameter_name;
       // Strip embedded method suffixes (e.g. "CREATININE BY DRY CHEMISTRY" -> "Serum Creatinine" / "Creatinine")
       let paramLabel = rawParamLabel.replace(/\s+BY\s+(DRY\s+CHEMISTRY|ELISA|CLIA|IFCC|JAFFE'?S?|GOD[-\s]?POD|HEXOKINASE)\b/i, '').trim();
-      if (/^total lipids?$/i.test(paramLabel.trim()) && /calculat/i.test(r.method || '')) paramLabel += ' (estimated)';
+      if (/^total lipids?$/i.test(r.parameter_name.trim()) && !/direct|measured/i.test(r.method || '')) paramLabel += ' (estimated)';
       if (/^CREATININE$/i.test(paramLabel)) paramLabel = 'Serum Creatinine';
 
       // On Urine R/M, show reference intervals for Chemical & Microscopic rows (pH, Sp. Gravity, Albumin, Pus, RBC, Epithelial, etc.) while keeping Physical rows blank
@@ -1161,7 +1161,7 @@ export function generateLabReportPdf(reg, settings, style = 'letterhead', output
             data.cell.styles.fontSize = bodyFontSize + 0.3;
             data.cell.styles.textColor = [0, 0, 0];
           } else {
-            data.cell.styles.fontStyle = 'normal';
+            data.cell.styles.fontStyle = sampleStyle ? 'bold' : 'normal';
             data.cell.styles.textColor = [0, 0, 0];
           }
         }
