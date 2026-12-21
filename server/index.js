@@ -237,6 +237,11 @@ function expandProfileItems(rawItems) {
   return { billItems, reportItems };
 }
 
+function cbcLocked(test,patient) {
+  return [test.result_status,patient.report_status].some(s=>['VERIFIED','APPROVED','FINAL','RELEASED','SENT'].includes(s))
+    || Boolean(test.verified_at || patient.report_sent_at);
+}
+
 function cbcLayout(test, results, patient) {
   const master = db.prepare('SELECT * FROM test_parameters WHERE test_id=? ORDER BY sort_order,id').all(test.test_id);
   const key = name => name.trim().toLowerCase();
@@ -253,8 +258,7 @@ function cbcLayout(test, results, patient) {
       ref_range:computeRefRangeText(p,patient.gender,patient.age,patient.age_unit) || '', result_value:'', flag:''});
   }
   return {sections, missing, total:master.length,
-    locked: [test.result_status,patient.report_status].some(s=>['VERIFIED','APPROVED','FINAL','RELEASED','SENT'].includes(s))
-      || Boolean(test.verified_at || patient.report_sent_at)};
+    locked: cbcLocked(test,patient)};
 }
 
 function hydrateRegistration(reg) {
@@ -1386,10 +1390,12 @@ app.put('/api/registrations/:id/reports', (req, res) => {
     const getParam = db.prepare('SELECT * FROM test_parameters WHERE id = ?');
     const updateRR = db.prepare(`
       UPDATE report_results SET result_value = ?, flag = ?, ref_range = ?, updated_at = CURRENT_TIMESTAMP
-      WHERE id = ?
+      WHERE id = ? AND registration_test_id = ?
     `);
-
+    const savedTest = db.prepare('SELECT * FROM registration_tests WHERE id=? AND registration_id=?');
     for (const t of tests) {
+      const current = savedTest.get(t.id,regId);
+      if (!current || (/^CBC$/i.test(current.test_code) && cbcLocked(current,reg))) continue;
       let hasAnyValue = false;
       for (const r of (t.results || [])) {
         const val = r.result_value ?? '';
@@ -1401,7 +1407,7 @@ app.put('/api/registrations/:id/reports', (req, res) => {
             ? evaluateFlag(val, param, reg.gender, reg.age, reg.age_unit)
             : '';
         const refRange = r.ref_range ?? '';
-        updateRR.run(String(val), flag, refRange, r.id);
+        updateRR.run(String(val), flag, refRange, r.id, t.id);
       }
 
       const status = verify_all || t.verify

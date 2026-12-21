@@ -2562,7 +2562,8 @@ export default function ReportEntryView({
                 <div className="p-2 bg-slate-50 border-t border-slate-100">
                   <input
                     type="text"
-                    value={t.interpretation || ''}
+                    disabled={layout?.locked}
+                      value={t.interpretation || ''}
                     onChange={e => {
                       const val = e.target.value;
                       saveVersionRef.current += 1;

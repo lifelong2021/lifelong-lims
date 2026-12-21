@@ -25,6 +25,16 @@ try {
   await id('signin-submit-btn').click();
   await id('dashboard-search-input').waitFor();
   console.log('Dashboard ready');
+  const old = db.prepare("SELECT * FROM registration_tests WHERE test_code='CBC' AND result_status='VERIFIED' LIMIT 1").get();
+  assert.ok(old);
+  const base='http://127.0.0.1:'+server.address().port+'/api/';
+  const snapshot=()=>db.prepare('SELECT * FROM report_results WHERE registration_test_id=? ORDER BY id').all(old.id);
+  const before=snapshot();
+  const historic=(await (await fetch(base+'registrations/'+old.registration_id)).json()).tests.find(t=>t.id===old.id);
+  assert.ok(historic.cbcLayout.locked && historic.cbcLayout.missing.length>0);
+  assert.equal((await fetch(base+'registration-tests/'+old.id+'/sync-params',{method:'POST'})).status,400);
+  assert.deepEqual(snapshot(),before);
+  console.log('Verified CBC snapshot preserved');
   await page.keyboard.press('F1');
   await id('reg-patient-name-input').fill('TRAINING VISIT');
   await id('reg-age-input').fill('34');
@@ -96,6 +106,8 @@ try {
   await page.getByText(/3 selected · overrides/).waitFor();
   console.log('Scattered labels selected');
   const download = async () => {
+    await page.getByAltText('PDF Page 1',{exact:true}).waitFor();
+    await page.getByAltText('PDF Page 1',{exact:true}).evaluate(img=>img.decode());
     const pending = page.waitForEvent('download');
     await page.getByRole('button',{name:'Download PDF',exact:true}).click();
     const file = await pending;
