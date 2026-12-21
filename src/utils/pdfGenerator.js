@@ -1,3 +1,14 @@
+function markPractice(doc, settings) {
+  if (!settings?.practice) return;
+  for (let i = 1; i <= doc.getNumberOfPages(); i++) {
+    doc.setPage(i);
+    doc.setFont('helvetica', 'bold');
+    doc.setTextColor(185, 32, 24);
+    doc.setFontSize(18);
+    doc.text('PRACTICE ONLY - NOT FOR PATIENT USE', 27, 198, { angle: 35 });
+  }
+}
+
 import { labelSlots } from './labelSlots.js';
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
@@ -1407,6 +1418,7 @@ export function generateLabReportPdf(reg, settings, style = 'letterhead', output
     drawConditionsOfReportingPage(doc, settings);
   }
 
+  markPractice(doc, settings);
   if (outputMode === 'arraybuffer') {
     return doc.output('arraybuffer');
   }
@@ -1681,6 +1693,7 @@ export async function generateBillPdf(reg, settings, style = 'letterhead', outpu
     doc.text(settings.pathologist_name || 'Authorized Signatory', pageWidth - 12, pageHeight - 5.5, { align: 'right' });
   }
 
+  markPractice(doc, settings);
   if (outputMode === 'arraybuffer') {
     return doc.output('arraybuffer');
   }
@@ -1915,6 +1928,7 @@ export function generateBarcodePdf(reg, settings, outputMode = 'download', barco
     }
   }
 
+  markPractice(doc, settings);
   if (outputMode === 'arraybuffer') {
     return doc.output('arraybuffer');
   }

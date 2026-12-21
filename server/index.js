@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import express from 'express';
 import cors from 'cors';
 import path from 'node:path';
@@ -28,9 +29,18 @@ import {
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
+const practice = process.env.LIMS_PRACTICE === '1';
 initSchema();
 seedDatabase();
 ensureAuthAndControlDefaults();
+if (practice) {
+  const pin = randomBytes(6).toString('hex');
+  const account = db.prepare("SELECT id, username FROM staff_users WHERE role='ADMIN' AND is_active=1 ORDER BY id LIMIT 1").get();
+  if (!account) throw new Error('No practice administrator available.');
+  db.prepare('UPDATE staff_users SET password_hash=? WHERE id=?').run(hashSecret(pin), account.id);
+  db.prepare("UPDATE lab_settings SET hl7_enabled=0, signatory_signature_data='', control_center_password_hash=? WHERE id=1").run(hashSecret(pin));
+  if (process.env.LIMS_SMOKE !== '1') console.log('Practice only. Login:', account.username, ' / session password and Control Centre:', pin);
+}
 
 // Ensure URINE R&M parameters stay blank (no pre-filled defaults)
 db.exec(`
@@ -69,10 +79,21 @@ db.exec(`
 })();
 
 const app = express();
-app.use(cors());
+if (!practice) app.use(cors());
+else {
+  app.use((req, res, next) => {
+    if (req.hostname !== '127.0.0.1' || (req.headers.origin && req.headers.origin !== 'http://' + req.headers.host))
+      return res.sendStatus(403);
+    if (/^\/api\/(whatsapp|analyzer)(\/|$)/i.test(req.path) && req.method !== 'GET')
+      return res.status(403).json({error: 'External services are disabled in practice mode.'});
+    next();
+  });
+  app.get('/api/practice', (_req,res) => res.json({ practice: true }));
+}
 app.use(express.json({ limit: '25mb' }));
 
 function defaultParamValue(p, testRow = null) {
+  if (practice) return '';
   const tCode = String(testRow?.code || testRow?.test_code || '').trim();
   const tName = String(testRow?.name || testRow?.test_name || '').trim();
   if (/^URINE$/i.test(tCode) || /urine.*r&?m|urine.*routine|urine.*analysis/i.test(tName)) {
@@ -339,6 +360,7 @@ function formatSettingsResponse(row) {
   delete safe.control_center_password_hash;
   return {
     ...safe,
+    ...(practice ? { practice: true, signatory_signature_data: '', pathologist_name: 'TRAINING ONLY', pathologist_qual: '', signatory_designation: '' } : {}),
     less_by_options: JSON.parse(row.less_by_options || '[]'),
     control_center_config: { ...DEFAULT_CONTROL_CENTER_CONFIG, ...ccConfig },
     has_control_center_password: hasCcPwd
@@ -2130,7 +2152,13 @@ if (fs.existsSync(distPath)) {
 }
 
 const PORT = process.env.PORT || 3001;
-app.listen(PORT, () => {
+export const server = app.listen(Number(PORT), practice ? '127.0.0.1' : undefined, () => {
+  if (practice) {
+    const address = 'http://127.0.0.1:' + server.address().port;
+    console.log('Practice workspace:', address);
+    if (process.platform === 'win32' && process.env.LIMS_OPEN === '1') execFile('explorer.exe', [address], () => {});
+    return;
+  }
   console.log(`Pathology LIMS Server running on http://localhost:${PORT}`);
   const settingsRow = db.prepare('SELECT hl7_host, hl7_port, hl7_enabled, analyzer_ip FROM lab_settings WHERE id = 1').get();
   if (!settingsRow || settingsRow.hl7_enabled !== 0) {

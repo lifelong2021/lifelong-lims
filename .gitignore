@@ -8,3 +8,4 @@ server/pathology_lims.db-wal
 *.pdf
 .tmp_*
 .DS_Store
+server/practice.sqlite*
