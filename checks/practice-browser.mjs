@@ -144,6 +144,7 @@ try {
   const download = async () => {
     await page.getByAltText('PDF Page 1',{exact:true}).waitFor();
     await page.getByAltText('PDF Page 1',{exact:true}).evaluate(img=>img.decode());
+    assert.equal(await page.locator('iframe[title="Print Frame"]').count(),0);
     const pending = page.waitForEvent('download');
     await page.getByRole('button',{name:'Download PDF',exact:true}).click();
     const file = await pending;

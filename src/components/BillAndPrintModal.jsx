@@ -51,6 +51,17 @@ export default function BillAndPrintModal({ regId, initialMode = 'bill-letterhea
     ...(loadSavedBarcodePrefs().customLayout || {})
   }));
   const iframeRef = useRef(null);
+  const [printUrl,setPrintUrl] = useState(null);
+  const [printLoading,setPrintLoading] = useState(false);
+  useEffect(()=>{
+    if(!printLoading) return;
+    const timer=setTimeout(()=>{
+      setPrintLoading(false);
+      setPrintUrl(null);
+      alert('Print preview timed out. Download the PDF and print it from your PDF viewer.');
+    },15000);
+    return ()=>clearTimeout(timer);
+  },[printLoading]);
   const fileInputRef = useRef(null);
   const indexInputRefs = useRef([]);
 
@@ -264,6 +275,8 @@ export default function BillAndPrintModal({ regId, initialMode = 'bill-letterhea
       return () => {};
     }
 
+    setPrintUrl(null);
+    setPrintLoading(false);
     setRendering(true);
 
     async function renderPreview() {
@@ -330,8 +343,20 @@ export default function BillAndPrintModal({ regId, initialMode = 'bill-letterhea
   };
 
   const handlePrint = () => {
-    if (nonePicked || rendering || !iframeRef.current?.contentWindow) return;
-    iframeRef.current.contentWindow.print();
+    if (nonePicked || rendering || !blobUrl || printLoading) return;
+    if (printUrl===blobUrl && iframeRef.current) return printLoaded();
+    setPrintLoading(true);
+    setPrintUrl(blobUrl);
+  };
+  const printLoaded = () => {
+    if (!iframeRef.current || !blobUrl || blobUrl!==printUrl || rendering || nonePicked) return;
+    setPrintLoading(false);
+    try { iframeRef.current.contentWindow.print(); }
+    catch {
+      setPrintUrl(null);
+      alert('Printing is unavailable here. Download the PDF and print it from your PDF viewer.');
+      return;
+    }
     if (mode === 'barcode' && window.confirm('Did all stickers print correctly? Cancel keeps this sheet unchanged.')) {
       recordBarcodePrinted();
     }
@@ -404,11 +429,11 @@ export default function BillAndPrintModal({ regId, initialMode = 'bill-letterhea
               <option value={100}>100%</option>
             </select>
             <button
-              disabled={nonePicked || rendering || !blobUrl} onClick={handlePrint}
+              disabled={nonePicked || rendering || !blobUrl || printLoading} onClick={handlePrint}
               className="px-3 py-1.5 bg-sky-600 hover:bg-sky-700 text-white rounded text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
             >
               <Printer className="w-3.5 h-3.5" />
-              Print
+              {printLoading ? "Preparing…" : "Print"}
             </button>
             <button
               disabled={nonePicked} onClick={handleDownload}
@@ -675,7 +700,7 @@ export default function BillAndPrintModal({ regId, initialMode = 'bill-letterhea
         )}
 
         {/* Hidden iframe solely for browser native print */}
-        {blobUrl && <iframe ref={iframeRef} src={blobUrl} title="Print Frame" className="hidden" />}
+        {printUrl && printUrl===blobUrl && !nonePicked && <iframe ref={iframeRef} src={printUrl} onLoad={()=>{if(printLoading) printLoaded();}} title="Print Frame" className="fixed w-px h-px opacity-0 pointer-events-none" />}
 
         {/* Main Workspace: Reports Selection & Index Table + Live PDF Preview */}
         <div className="flex-1 min-h-0 flex flex-col lg:flex-row overflow-hidden">
