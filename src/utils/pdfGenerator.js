@@ -1,13 +1,6 @@
 import { reportFaces } from './reportFaces.js';
 function markPractice(doc, settings) {
-  if (!settings?.practice) return;
-  for (let i = 1; i <= doc.getNumberOfPages(); i++) {
-    doc.setPage(i);
-    doc.setFont('helvetica', 'bold');
-    doc.setTextColor(185, 32, 24);
-    doc.setFontSize(18);
-    doc.text('PRACTICE ONLY - NOT FOR PATIENT USE', 27, 198, { angle: 35 });
-  }
+  if (settings?.practice) doc.setProperties({ subject: 'Practice database - training copy' });
 }
 
 import { labelSlots } from './labelSlots.js';
@@ -780,7 +773,7 @@ function estimateTestSectionHeight(doc, rows, { isCbcTest, hasHistograms, interp
 export function generateLabReportPdf(reg, settings, style = 'letterhead', outputMode = 'download', pdfOptions = {}) {
   const cc = settings?.control_center_config || {};
   const sampleStyle = cc.sample_report_style !== false;
-  const bodyFontSize = sampleStyle ? 11 : Number(cc.report_font_size || 9.4);
+  const bodyFontSize = Math.min(10.5, Math.max(7.5, Number(cc.report_font_size) || 8.9));
   const {
     layoutMode = cc.default_report_layout || 'merge', // 'merge' (pack tightly) | 'grouped' (major panels on single page, same-dept tests share page)
     orderedTestIds = null,
@@ -830,7 +823,7 @@ export function generateLabReportPdf(reg, settings, style = 'letterhead', output
     doc.line(left, barY + 6.0, 210 - right, barY + 6.0);
 
     doc.setFont(faces.columns || 'CenturyGothic', 'bold');
-    doc.setFontSize(9.0);
+    doc.setFontSize(Math.min(8.2, bodyFontSize));
     doc.setTextColor(0, 0, 0);
     doc.text('Parameter', left + 1.6, barY + 4.3);
     doc.text('Result', left + 66 + 5.5, barY + 4.3);
@@ -1065,7 +1058,7 @@ export function generateLabReportPdf(reg, settings, style = 'letterhead', output
 
     // Centered Test Title + Specimen/Method Subtitle (clean premium layout)
     doc.setFont(faces.heading || 'CenturyGothic', 'bold');
-    doc.setFontSize(sampleStyle ? 13 : 11);
+    doc.setFontSize(bodyFontSize + 2);
     doc.setTextColor(0, 0, 0);
     doc.text(headerMeta.title, 103, cursorY + 3.7, { align: 'center' });
     if (isUrineTest) {
@@ -1076,7 +1069,7 @@ export function generateLabReportPdf(reg, settings, style = 'letterhead', output
     }
     if (subtitleText) {
       doc.setFont(faces.heading || 'CenturyGothic', 'bold');
-      doc.setFontSize(sampleStyle ? 10 : 8.4);
+      doc.setFontSize(bodyFontSize - 0.8);
       doc.setTextColor(25, 25, 25);
       doc.text(subtitleText, 103, cursorY + 7.9, { align: 'center' });
     }
@@ -1115,17 +1108,16 @@ export function generateLabReportPdf(reg, settings, style = 'letterhead', output
         if (!rowMeta) return;
 
         if (sampleStyle) {
-          if (data.column.index === 1 && !rowMeta.isSectionHeader) {
-            data.cell.styles.font = faces.result;
-            data.cell.styles.fontStyle = 'bold';
-          } else if (rowMeta.isSectionHeader || (data.column.index === 0 && rowMeta.printParamBold)) {
-            data.cell.styles.font = faces.heading;
+          if (rowMeta.isSectionHeader) data.cell.styles.font = faces.heading;
+          else if (data.column.index === 0) {
+            data.cell.styles.fontSize = bodyFontSize - 0.5;
+            if (rowMeta.printParamBold) data.cell.styles.font = faces.parameter;
           }
           if (/[^\x20-\x7e]/.test(data.cell.text.join(''))) data.cell.styles.font = 'CenturyGothic';
         }
         if (rowMeta.isSectionHeader) {
           data.cell.styles.fontStyle = 'bold';
-          data.cell.styles.fontSize = isCbcTest ? 9.2 : 9.6;
+          data.cell.styles.fontSize = bodyFontSize + 0.2;
           data.cell.styles.textColor = [0, 0, 0];
           data.cell.styles.fillColor = false;
           data.cell.styles.cellPadding = isCbcTest
@@ -1144,6 +1136,10 @@ export function generateLabReportPdf(reg, settings, style = 'letterhead', output
             data.cell.styles.cellPadding = isCbcTest
               ? { top: 0.95, bottom: 3.1, left: 1.6, right: 1.6 }
               : { top: 1.4, bottom: 4.1, left: 1.6, right: 1.6 };
+            doc.setFont('CenturyGothic', 'normal');
+            doc.setFontSize(7.4);
+            rowMeta.methodLines = doc.splitTextToSize(rowMeta.methodText, 62.8);
+            data.cell.styles.cellPadding.bottom += (rowMeta.methodLines.length - 1) * 3.1;
           } else if (isCbcTest) {
             data.cell.styles.cellPadding = { top: 1.0, bottom: 1.0, left: 1.6, right: 1.6 };
           }
@@ -1158,10 +1154,11 @@ export function generateLabReportPdf(reg, settings, style = 'letterhead', output
           const abnormalBold = cc.abnormality_style !== 'NORMAL';
           if ((rowMeta.isAbnormal && abnormalBold) || rowMeta.printResultBold) {
             data.cell.styles.fontStyle = 'bold';
-            data.cell.styles.fontSize = bodyFontSize + 0.3;
+            if (sampleStyle && data.cell.styles.font === faces.body) data.cell.styles.font = faces.heading;
+            data.cell.styles.fontSize = bodyFontSize;
             data.cell.styles.textColor = [0, 0, 0];
           } else {
-            data.cell.styles.fontStyle = sampleStyle ? 'bold' : 'normal';
+            data.cell.styles.fontStyle = 'normal';
             data.cell.styles.textColor = [0, 0, 0];
           }
         }
@@ -1188,8 +1185,8 @@ export function generateLabReportPdf(reg, settings, style = 'letterhead', output
 
         if (rowMeta.isSectionHeader) {
           if (data.column.index === 0 && rowMeta.sectionTitle) {
-            doc.setFont('CenturyGothic', 'bold');
-            doc.setFontSize(isCbcTest ? 8.8 : 9.2);
+            doc.setFont(data.cell.styles.font, 'bold');
+            doc.setFontSize(data.cell.styles.fontSize);
             const sx = data.cell.textPos?.x ?? (data.cell.x + 1.6);
             const sy = data.cell.y + data.cell.height - (isCbcTest ? 0.45 : 0.7);
             const sw = doc.getTextWidth(String(rowMeta.sectionTitle));
@@ -1205,8 +1202,9 @@ export function generateLabReportPdf(reg, settings, style = 'letterhead', output
           doc.setFontSize(7.4);
           doc.setTextColor(35, 45, 60);
           const mX = data.cell.x + 1.6;
-          const mY = (data.cell.textPos?.y ?? (data.cell.y + 4.0)) + (isCbcTest ? 2.85 : 3.3);
-          doc.text(rowMeta.methodText, mX, mY);
+          const lines = rowMeta.methodLines || [rowMeta.methodText];
+          const mY = data.cell.y + data.cell.height - 0.65 - (lines.length - 1) * 3.1;
+          doc.text(lines, mX, mY);
         }
 
         if (data.column.index === 1 && rowMeta.hasHighLowArrow) {
@@ -1216,8 +1214,8 @@ export function generateLabReportPdf(reg, settings, style = 'letterhead', output
         }
         if (data.column.index === 1 && rowMeta.isAbnormal && cc.abnormality_style === 'BOLD_UNDERLINE') {
           const midY = Math.min(data.cell.y + data.cell.height / 2, data.cell.y + 3.2);
-          doc.setFont('CenturyGothic', 'bold');
-          doc.setFontSize(bodyFontSize + 0.2);
+          doc.setFont(data.cell.styles.font, 'bold');
+          doc.setFontSize(data.cell.styles.fontSize);
           const maxLineW = Math.min(doc.getTextWidth(String(rowMeta.valueText || '')), data.cell.width - 7);
           doc.setDrawColor(0, 0, 0);
           doc.setLineWidth(0.24);
@@ -1438,7 +1436,7 @@ export function generateLabReportPdf(reg, settings, style = 'letterhead', output
     return doc.output('bloburl');
   }
   const suffix = isLetterhead ? 'Letterhead' : 'Plain';
-  doc.save(`${reg.lab_no}_${reg.patient_name.replace(/\s+/g, '_')}_${suffix}_Report.pdf`);
+  doc.save(`${settings?.practice ? 'Practice_' : ''}${reg.lab_no}_${reg.patient_name.replace(/\s+/g, '_')}_${suffix}_Report.pdf`);
   return null;
 }
 
@@ -1713,7 +1711,7 @@ export async function generateBillPdf(reg, settings, style = 'letterhead', outpu
     return doc.output('bloburl');
   }
   const suffix = isLetterhead ? 'Letterhead' : 'Plain';
-  doc.save(`${reg.lab_no}_Bill_${reg.patient_name.replace(/\s+/g, '_')}_${suffix}.pdf`);
+  doc.save(`${settings?.practice ? 'Practice_' : ''}${reg.lab_no}_Bill_${reg.patient_name.replace(/\s+/g, '_')}_${suffix}.pdf`);
   return null;
 }
 
@@ -1947,6 +1945,6 @@ export function generateBarcodePdf(reg, settings, outputMode = 'download', barco
   if (outputMode === 'bloburl') {
     return doc.output('bloburl');
   }
-  doc.save(`${reg.lab_no}_Barcode_Stickers.pdf`);
+  doc.save(`${settings?.practice ? 'Practice_' : ''}${reg.lab_no}_Barcode_Stickers.pdf`);
   return null;
 }

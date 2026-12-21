@@ -18,7 +18,7 @@ export async function enableReportFaces() {
   return [...new Set(faces.map(f=>f.family))].join(', ');
 }
 export function reportFaces(doc) {
-  const fonts={heading:'helvetica',body:'helvetica',result:'helvetica',columns:'helvetica'};
+  const fonts={heading:'helvetica',body:'helvetica',parameter:'helvetica',columns:'helvetica'};
   for (const f of faces) {
     try {
       doc.addFileToVFS(f.file,f.data);
@@ -27,7 +27,7 @@ export function reportFaces(doc) {
       if (!actual.metadata?.Unicode || actual.fontName!==f.family) continue;
       if (f.family==='Calibri') fonts[f.style==='bold'?'heading':'body']=f.family;
       if (f.family==='Arial' && f.style==='bold') fonts.columns=f.family;
-      if (f.family==='Cambria' && f.style==='bold') fonts.result=f.family;
+      if (f.family==='Cambria' && f.style==='bold') fonts.parameter=f.family;
     } catch { /* retain bundled fallback */ }
   }
   return fonts;

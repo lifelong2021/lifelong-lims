@@ -434,7 +434,14 @@ export default function ControlCenterModal({
                     <div className="font-bold text-slate-800">Margins, Font &amp; Summary Line</div>
                     <label className="block text-xs"><input type="checkbox" disabled={!unlocked}
                       checked={cfg.sample_report_style !== false}
-                      onChange={e => setCfg({...cfg,sample_report_style:e.target.checked})}/> Demo PDF typography · 13 pt headings, 10 pt methods, 11 pt results (overrides body size)</label>
+                      onChange={e => setCfg({...cfg,sample_report_style:e.target.checked})}/> Use demo report fonts · body size applies to both styles</label>
+                    <div className="flex gap-2 items-center text-xs">
+                      {[[8,'Compact'],[8.9,'Standard'],[10,'Large']].map(([pt,name]) =>
+                        <button key={pt} type="button" disabled={!unlocked} onClick={()=>setField('report_font_size',pt)}
+                          className={Number(cfg.report_font_size)===pt?'rounded px-2 py-1 bg-teal-700 text-white':'rounded px-2 py-1 border'}>
+                          {name} · {pt} pt
+                        </button>)}
+                    </div>
                     <div className="grid grid-cols-2 gap-2">
                       {[
                         ['report_header_mm', 'Letterhead top', 9.5, 5, 65],

@@ -88,6 +88,13 @@ try {
     const file = await pending;
     const bytes = await readFile(await file.path());
     assert.equal(bytes.subarray(0,5).toString(),'%PDF-');
+    assert.match(file.suggestedFilename(), /^Practice_/);
+    const pdf = bytes.toString('latin1');
+    assert.ok(!pdf.includes('PRACTICE ONLY'));
+    assert.ok(pdf.includes('Practice database'));
+    if (file.suggestedFilename().includes('_Report')) {
+      assert.match(pdf, /\/F\d+ 8\.9\d* Tf/);
+    }
     return (bytes.toString('latin1').match(/\/Type\s*\/Page\b/g)||[]).length;
   };
   assert.equal(await download(),1);
