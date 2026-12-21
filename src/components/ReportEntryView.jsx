@@ -2563,8 +2563,8 @@ export default function ReportEntryView({
                             </td>
                             <td className="py-1.5 px-3 align-top">
                               {r.flag && (
-                                <span className={`px-1.5 py-0.5 rounded border text-[10px] ${flagStyle(r.flag)}`}>
-                                  {r.flag}
+                                <span title={r.flag} aria-label={r.flag} className={`px-1.5 py-0.5 rounded border text-[10px] ${flagStyle(r.flag)}`}>
+                                  {r.flag === 'HIGH' ? 'H' : r.flag === 'LOW' ? 'L' : r.flag}
                                 </span>
                               )}
                             </td>

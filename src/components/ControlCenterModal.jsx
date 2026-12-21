@@ -314,7 +314,7 @@ export default function ControlCenterModal({
                       <option value="NORMAL">NORMAL</option>
                     </select>
                   </div>
-                  <CheckItem k="print_high_low_indicators" label="2. Print High / Low Arrow Indicators (↑ / ↓)" sub="Show clinical direction arrows on out-of-range results" />
+                  <CheckItem k="print_high_low_indicators" label="2. Print H / L indicators" sub="Show H for high and L for low beside the result" />
                   <CheckItem k="print_dues_on_report" label="3. Print Dues On Report" sub="Show Due Amt in header whenever due balance > ₹0" />
                   <CheckItem k="print_lab_number" label="4. Print Lab Number" sub="Show Lab No. prominently on report header" />
                   <CheckItem k="auto_signature_on_report" label="5. Auto Signature On Report" sub="Print signatory block at bottom-right" />

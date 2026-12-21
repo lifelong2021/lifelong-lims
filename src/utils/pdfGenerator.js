@@ -510,20 +510,18 @@ function drawTopPatientHeader(doc, reg, startY, barcodeUrl, maxWidth = 150, sett
   }
 }
 
-function drawFlagArrow(doc, x, midY, isDown) {
-  doc.setDrawColor(0, 0, 0);
-  doc.setLineWidth(0.42);
-  // Vertical stem
-  doc.line(x, midY - 1.5, x, midY + 1.5);
-  if (isDown) {
-    // Down arrowhead
-    doc.line(x - 0.9, midY + 0.5, x, midY + 1.5);
-    doc.line(x + 0.9, midY + 0.5, x, midY + 1.5);
-  } else {
-    // Up arrowhead
-    doc.line(x - 0.9, midY - 0.5, x, midY - 1.5);
-    doc.line(x + 0.9, midY - 0.5, x, midY - 1.5);
-  }
+function drawFlagLetter(doc, x, midY, flag, size) {
+  if (flag !== 'HIGH' && flag !== 'LOW') return;
+  const {fontName, fontStyle} = doc.getFont();
+  const previousSize = doc.getFontSize();
+  const previousColor = doc.getTextColor();
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(Math.min(9, size));
+  doc.setTextColor(0, 0, 0);
+  doc.text(flag === 'HIGH' ? 'H' : 'L', x, midY, {align:'center', baseline:'middle'});
+  doc.setFont(fontName, fontStyle);
+  doc.setFontSize(previousSize);
+  doc.setTextColor(previousColor);
 }
 
 function getTestPrintGroup(t, rowCount) {
@@ -963,7 +961,7 @@ export function generateLabReportPdf(reg, settings, style = 'letterhead', output
         pLower.includes('morphology') ||
         (isSmearRow && (pLower === 'rbc' || pLower.includes('wbc') || pLower.includes('platelet') || pLower === 'remarks' || pLower === 'advice'));
       const isAbnormal = !isBloodGroup && !isMorphologyRow && (r.flag === 'HIGH' || r.flag === 'LOW' || r.flag === 'ABNORMAL');
-      const hasHighLowArrow = cc.print_high_low_indicators !== false && !isBloodGroup && !isMorphologyRow && (r.flag === 'HIGH' || r.flag === 'LOW');
+      const hasHighLowIndicator = cc.print_high_low_indicators !== false && !isBloodGroup && !isMorphologyRow && (r.flag === 'HIGH' || r.flag === 'LOW');
       const rawParamLabel = r.report_name && r.report_name.trim() ? r.report_name.trim() : r.parameter_name;
       // Strip embedded method suffixes (e.g. "CREATININE BY DRY CHEMISTRY" -> "Serum Creatinine" / "Creatinine")
       let paramLabel = rawParamLabel.replace(/\s+BY\s+(DRY\s+CHEMISTRY|ELISA|CLIA|IFCC|JAFFE'?S?|GOD[-\s]?POD|HEXOKINASE)\b/i, '').trim();
@@ -988,7 +986,7 @@ export function generateLabReportPdf(reg, settings, style = 'letterhead', output
         isSectionHeader: false,
         rawFlag: r.flag,
         isAbnormal,
-        hasHighLowArrow,
+        hasHighLowIndicator,
         printParamBold: Boolean(r.print_param_bold),
         printResultBold: Boolean(r.print_result_bold) || isBloodGrpNeg,
         valueText: valStr,
@@ -1207,10 +1205,9 @@ export function generateLabReportPdf(reg, settings, style = 'letterhead', output
           doc.text(lines, mX, mY);
         }
 
-        if (data.column.index === 1 && rowMeta.hasHighLowArrow) {
-          const isDown = rowMeta.rawFlag === 'LOW';
+        if (data.column.index === 1 && rowMeta.hasHighLowIndicator) {
           const midY = Math.min(data.cell.y + data.cell.height / 2, data.cell.y + 3.2);
-          drawFlagArrow(doc, data.cell.x + 2.4, midY, isDown);
+          drawFlagLetter(doc, data.cell.x + 2.4, midY, rowMeta.rawFlag, bodyFontSize);
         }
         if (data.column.index === 1 && rowMeta.isAbnormal && cc.abnormality_style === 'BOLD_UNDERLINE') {
           const midY = Math.min(data.cell.y + data.cell.height / 2, data.cell.y + 3.2);
