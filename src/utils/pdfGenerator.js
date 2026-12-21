@@ -337,7 +337,7 @@ function drawSignaturesBlock(doc, settings, pageNum, totalPages, isLetterhead) {
   doc.setFont('CenturyGothic', 'bold');
   doc.setFontSize(9.0);
   doc.setTextColor(0, 0, 0);
-  if (settings.pathologist_name) {
+  if (!settings.practice && settings.pathologist_name) {
     doc.text(settings.pathologist_name, pageWidth - 18, sigY, { align: 'right' });
   }
 
@@ -1700,7 +1700,7 @@ export async function generateBillPdf(reg, settings, style = 'letterhead', outpu
     doc.setFont('CenturyGothic', 'bold');
     doc.setFontSize(7.5);
     doc.setTextColor(15, 23, 42);
-    doc.text(settings.pathologist_name || 'Authorized Signatory', pageWidth - 12, pageHeight - 5.5, { align: 'right' });
+    if (!settings.practice) doc.text(settings.pathologist_name || 'Authorized Signatory', pageWidth - 12, pageHeight - 5.5, { align: 'right' });
   }
 
   markPractice(doc, settings);

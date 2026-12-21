@@ -90,7 +90,7 @@ try {
     assert.equal(bytes.subarray(0,5).toString(),'%PDF-');
     assert.match(file.suggestedFilename(), /^Practice_/);
     const pdf = bytes.toString('latin1');
-    assert.ok(!pdf.includes('PRACTICE ONLY'));
+    assert.ok(!pdf.includes('PRACTICE ONLY') && !pdf.includes('TRAINING ONLY'));
     assert.ok(pdf.includes('Practice database'));
     if (file.suggestedFilename().includes('_Report')) {
       assert.match(pdf, /\/F\d+ 8\.9\d* Tf/);
