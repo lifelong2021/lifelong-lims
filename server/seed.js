@@ -100,6 +100,7 @@ export function evaluateFlag(value, param, gender, age, ageUnit = 'Years') {
       min = param.male_min;
       max = param.male_max;
     }
+    if (min == null && max == null) return '';
     if (min !== null && num < min) return 'LOW';
     if (max !== null && num > max) return 'HIGH';
     return 'NORMAL';
@@ -140,7 +141,7 @@ export function evaluateFlag(value, param, gender, age, ageUnit = 'Years') {
   }
 
   const normal = (param.normal_text || '').trim().toLowerCase();
-  if (!normal) return 'NORMAL';
+  if (!normal) return '';
   if (normal.includes(valLower) || valLower === normal) return 'NORMAL';
   if (
     ['positive', 'reactive', 'present', 'detected', 'f. trace', 'trace', 's. turbid', 'turbid', 'cloudy', 'smoky', 'reddish', 'heavy', 'alkaline', 'high', 'diminished', 'reduced', 'increased', 'hypo', 'micro', 'macro', 'aniso', 'poikilo', 'tear', 'target', 'sphero', 'sickle', 'vivax', 'falciparum', 'rings', 'tropho', 'schizont', 'gameto', 'microfilariae are seen', 'megaloblastic', 'iron deficiency', 'dimorphic', 'leuko erythroblastic', 'nutritional anemia', '(occ)', 'scanty', 'mild', 'few', '3-4', '4-6', '6-8', '8-10', '10-12', '12-15', '15-20', '20-25', '25-30', 'plenty', 'more than 100', 'packed', '+'].some(k => valLower.includes(k)) &&

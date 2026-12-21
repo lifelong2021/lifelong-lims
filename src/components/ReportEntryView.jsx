@@ -133,6 +133,11 @@ function parseNumericOrRange(rawStr) {
   return null;
 }
 
+function isUnconfiguredDraft(r) {
+  return r.help_notes?.startsWith('Practice entry') && !String(r.ref_range || '').trim()
+    && [r.male_min,r.male_max,r.female_min,r.female_max,r.child_min,r.child_max].every(x=>x==null);
+}
+
 function liveFlag(value, row, gender, age, ageUnit) {
   if (value === undefined || value === null || String(value).trim() === '') return '';
   const pLow = (row.parameter_name || '').toLowerCase().trim();
@@ -160,6 +165,7 @@ function liveFlag(value, row, gender, age, ageUnit) {
       min = row.male_min;
       max = row.male_max;
     }
+    if (min == null && max == null) return '';
     if (min !== null && num < min) return 'LOW';
     if (max !== null && num > max) return 'HIGH';
     return 'NORMAL';
@@ -195,7 +201,7 @@ function liveFlag(value, row, gender, age, ageUnit) {
   }
 
   const normal = (row.normal_text || '').trim().toLowerCase();
-  if (!normal) return 'NORMAL';
+  if (!normal) return '';
   if (normal.includes(valLower) || valLower === normal) return 'NORMAL';
   if (
     ['positive', 'reactive', 'present', 'detected', 'f. trace', 'trace', 's. turbid', 'turbid', 'cloudy', 'smoky', 'reddish', 'heavy', 'alkaline', 'high', 'diminished', 'reduced', 'increased', 'hypo', 'micro', 'macro', 'aniso', 'poikilo', 'tear', 'target', 'sphero', 'sickle', 'vivax', 'falciparum', 'rings', 'tropho', 'schizont', 'gameto', 'microfilariae are seen', 'megaloblastic', 'iron deficiency', 'dimorphic', 'leuko erythroblastic', 'nutritional anemia', '(occ)', 'scanty', 'mild', 'few', '3-4', '4-6', '6-8', '8-10', '10-12', '12-15', '15-20', '20-25', '25-30', 'plenty', 'more than 100', 'packed', '+'].some(k => valLower.includes(k)) &&
@@ -1138,7 +1144,7 @@ export default function ReportEntryView({
               id: r.id,
               parameter_id: r.parameter_id,
               result_value: r.result_value,
-              ref_range: r.ref_range
+              ref_range: r.ref_range, ...(isUnconfiguredDraft(r) ? {flag_override:''} : {})
             }))
           })),
           verify_all: false,
@@ -1215,7 +1221,7 @@ export default function ReportEntryView({
           id: r.id,
           parameter_id: r.parameter_id,
           result_value: expandShorthandValue(r, r.result_value),
-          ref_range: r.ref_range
+          ref_range: r.ref_range, ...(isUnconfiguredDraft(r) ? {flag_override:''} : {})
         }))
       }));
       try {
@@ -1272,7 +1278,7 @@ export default function ReportEntryView({
               id: r.id,
               parameter_id: r.parameter_id,
               result_value: r.result_value,
-              ref_range: r.ref_range
+              ref_range: r.ref_range, ...(isUnconfiguredDraft(r) ? {flag_override:''} : {})
             }))
           })),
           verify_all: verifyAll,
@@ -2254,6 +2260,8 @@ export default function ReportEntryView({
                   </div>
                 </div>
 
+                {!t.results?.length ? <div className="p-3 bg-amber-50 text-amber-900 text-xs">No parameters on this order. Open F8 to check Test Master, then use Sync Params.</div> :
+                 t.results.some(isUnconfiguredDraft) && <div className="px-3 py-2 bg-amber-50 text-amber-900 text-xs">Practice template · Check units, method and reference intervals in F8. A blank flag does not indicate a normal result.</div>}
                 {layout && <div data-testid="cbc-coverage" className="px-3 py-2 bg-sky-50 text-xs text-sky-950">
                   <button type="button" className="mr-3 bg-white border rounded px-2 py-1 font-semibold" onClick={()=>setTableOverride(!tableView)}>{tableView?"Show grid":"Show table"}</button><strong>CBC · {layout.total - layout.missing.length} of {layout.total} Test Master parameters on file</strong>
                   {layout.missing.length > 0 && <>
@@ -2542,6 +2550,10 @@ export default function ReportEntryView({
                                   onChange={val => handleValueChange(tIdx, rIdx, val)}
                                   onMoveNext={el => moveLinear(entryContainerRef.current, el, 1)}
                                 />
+                              ) : r.input_type==='text' && /findings|description|microscopy|interpretation|diagnosis|impression|susceptibility report|panel components|clinical history/i.test(pNameLower) ? (
+                                <textarea aria-label={r.parameter_name} rows={3} className="w-full border border-slate-300 rounded p-2 text-xs resize-y"
+                                  data-t-idx={tIdx} data-r-idx={rIdx} value={r.result_value || ''}
+                                  onChange={e=>handleValueChange(tIdx,rIdx,e.target.value)} placeholder="Enter findings"/>
                               ) : (
                                 <input
                                   type="text"
@@ -2562,7 +2574,7 @@ export default function ReportEntryView({
                               )}
                             </td>
                             <td className="py-1.5 px-3 align-top">
-                              {r.flag && (
+                              {r.flag && !isUnconfiguredDraft(r) && (
                                 <span title={r.flag} aria-label={r.flag} className={`px-1.5 py-0.5 rounded border text-[10px] ${flagStyle(r.flag)}`}>
                                   {r.flag === 'HIGH' ? 'H' : r.flag === 'LOW' ? 'L' : r.flag}
                                 </span>

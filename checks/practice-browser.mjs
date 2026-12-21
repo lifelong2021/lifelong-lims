@@ -12,6 +12,8 @@ const password = randomUUID();
 const user=db.prepare("SELECT * FROM staff_users WHERE role='ADMIN' LIMIT 1").get();
 db.prepare('UPDATE staff_users SET password_hash=? WHERE id=?').run(hashSecret(password),user.id);
 db.prepare('UPDATE lab_settings SET control_center_password_hash=? WHERE id=1').run(hashSecret(password));
+const thyroidId=db.prepare("INSERT INTO tests(code,name,department,sample_type,price) VALUES('DEMO-TSH','TSH','Demo','Serum',100)").run().lastInsertRowid;
+db.prepare("INSERT INTO test_parameters(test_id,name,input_type,unit,help_notes) VALUES(?,'TSH (Thyroid Stimulating Hormone)','number','mIU/L','Practice entry')").run(thyroidId);
 let browser;
 try {
   browser=await chromium.launch({channel:'chrome',headless:true});
@@ -54,7 +56,7 @@ try {
   await id('reg-age-input').fill('34');
   await id('reg-lab-no-input').fill('84597');
   await id('reg-priority').selectOption('STAT');
-  for(const code of ['CBC','FBS','LIPID']){
+  for(const code of ['CBC','FBS','LIPID','DEMO-TSH']){
     await id('reg-test-search-input').fill(code);
     await id('reg-test-search-input').press('Enter');
   }
@@ -72,7 +74,7 @@ try {
   assert.ok(resp.ok());
   const visit=await resp.json();
   assert.equal(visit.priority,'STAT');
-  assert.equal(visit.tests.length,3);
+  assert.equal(visit.tests.length,4);
   const panel = visit.tests.find(t=>t.test_code==='CBC');
   assert.equal(panel.cbcLayout.missing.length,0);
   assert.ok(panel.cbcLayout.total>=42);
@@ -99,6 +101,14 @@ try {
   const draft=await (await autosave).json();
   assert.ok(draft.tests.flatMap(t=>t.results).some(r=>r.result_value==='13.5'));
   console.log('CBC entry and autosave ready');
+  const tsh=page.getByLabel('TSH (Thyroid Stimulating Hormone)',{exact:true});
+  assert.equal(await tsh.inputValue(),'');
+  const savedTSH=page.waitForResponse(r=>r.url().endsWith('/registrations/'+visit.id+'/reports')&&r.request().method()==='PUT');
+  await tsh.fill('2.13');
+  const thyroid=(await (await savedTSH).json()).tests.find(t=>t.test_code==='DEMO-TSH').results[0];
+  assert.equal(thyroid.result_value,'2.13');
+  assert.equal(thyroid.flag,'');
+  console.log('TSH entry and save without an assumed normal flag checked');
   await hb.focus();
   await page.keyboard.press('F8');
   const editor=page.getByRole('dialog',{name:'Parameter settings'});
