@@ -902,9 +902,8 @@ export function generateLabReportPdf(reg, settings, style = 'letterhead', output
       const pLower = (r.parameter_name || '').toLowerCase();
       let valStr = String(r.result_value ?? '').trim();
 
-      // Skip unwritten, blank, or zero (0 / 0.0 / 00) parameters on PDF, EXCEPT Band Cells / Basophils / Eosinophils / Monocytes in Differential WBC
-      const isKeepZeroDiff = (r.section_name === 'DIFFERENTIAL LEUCOCYTES COUNT') && /^(band cells?|basophils|eosinophils|monocytes)$/i.test(pLower);
-      if (valStr === '' || valStr === '-' || (!isKeepZeroDiff && /^-?0+(?:\.0+)?$/.test(valStr))) continue;
+      // A deliberately recorded zero is a result. Only omit empty entries and placeholders.
+      if (valStr === '' || valStr === '-') continue;
 
       let effectiveSection = r.section_name || '';
       if (isUrineTest && (pLower === 'ph' || pLower.includes('specific gravity') || pLower.includes('sp. gravity'))) {

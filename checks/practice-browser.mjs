@@ -48,7 +48,12 @@ try {
   await search.fill(visit.lab_no);
   await search.press('Enter');
   await id('cbc-parasite-combo').waitFor();
-  console.log('CBC entry ready');
+  const autosave = page.waitForResponse(r=>r.url().endsWith('/registrations/'+visit.id+'/reports')&&r.request().method()==='PUT');
+  const hb = page.locator('[data-param-id]').filter({hasText:'Hemoglobin (Hb)'}).locator('input').first();
+  await hb.fill('13.5');
+  const draft=await (await autosave).json();
+  assert.ok(draft.tests.flatMap(t=>t.results).some(r=>r.result_value==='13.5'));
+  console.log('CBC entry and autosave ready');
   await page.keyboard.press('F6');
   await id('barcode-pick-slot-btn').click();
   await page.getByText('Pick individual labels',{exact:true}).click();
