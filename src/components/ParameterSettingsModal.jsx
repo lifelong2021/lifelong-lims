@@ -160,7 +160,7 @@ export default function ParameterSettingsModal({
     loadParameters(initialParameterId);
   }, [scopeAll, testId]);
 
-  useEffect(() => {
+  React.useLayoutEffect(() => {
     const onKey = (e) => {
       if (e.key === 'Escape') {
         e.preventDefault();
@@ -198,8 +198,8 @@ export default function ParameterSettingsModal({
       setSelected({ ...updated });
       setNeonateRows(parseNeonates(updated.neonate_ranges));
       setParamsList(prev => prev.map(p => (p.id === updated.id ? updated : p)));
-      setSavedMsg(`Updated "${updated.name}"!`);
       await onSaved?.(updated);
+      setSavedMsg(`Updated "${updated.name}"!`);
     } catch (err) {
       alert(`Failed to update parameter: ${err.message}`);
     } finally {
@@ -275,7 +275,8 @@ export default function ParameterSettingsModal({
             )}
           </div>
           <div className="flex items-center gap-2">
-            {dirty && <span className="text-amber-200 text-xs">Unsaved changes · Ctrl+S</span>}
+            {saving && <span className="text-sky-100 text-xs">Saving…</span>}
+            {!saving && dirty && <span className="text-amber-200 text-xs">Unsaved changes · Ctrl+S</span>}
             {!dirty && savedMsg && (
               <span className="px-2 py-0.5 bg-emerald-600 text-white rounded text-[11px] font-semibold flex items-center gap-1">
                 <CheckCircle2 className="w-3 h-3" /> {savedMsg}
