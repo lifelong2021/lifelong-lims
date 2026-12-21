@@ -921,6 +921,8 @@ export default function RegistrationForm({
                   ['dispatch_to', 'Dispatch to', ['Patient', 'Doctor', 'Centre', 'Collect at lab']]
                 ].map(([key, label, choices]) => {
                   const props = {
+                    'aria-label': label,
+                    'data-testid': 'reg-' + key,
                     'data-reg-nav': 'true',
                     className: 'w-full border border-slate-300 bg-white rounded px-2 py-1.5 text-xs focus:border-sky-500',
                     value: form[key] ?? '',

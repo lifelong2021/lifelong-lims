@@ -1,3 +1,4 @@
+import { practicePanels } from './practicePanels.js';
 import { importMasters } from './practiceMasters.js';
 import { randomBytes } from 'node:crypto';
 import express from 'express';
@@ -79,6 +80,7 @@ db.exec(`
   }
 })();
 
+if (practice) practicePanels(db);
 const app = express();
 if (!practice) app.use(cors());
 else {

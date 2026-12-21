@@ -28,7 +28,7 @@ try {
   await id('reg-patient-name-input').fill('TRAINING VISIT');
   await id('reg-age-input').fill('34');
   await id('reg-lab-no-input').fill('84597');
-  await page.getByLabel('Priority',{exact:true}).selectOption('STAT');
+  await id('reg-priority').selectOption('STAT');
   for(const code of ['CBC','FBS']){
     await id('reg-test-search-input').fill(code);
     await id('reg-test-search-input').press('Enter');
@@ -41,6 +41,7 @@ try {
   assert.equal(visit.priority,'STAT');
   assert.equal(visit.tests.length,2);
   console.log('Registration saved');
+  await id('dashboard-search-input').waitFor();
   await page.keyboard.press('F2');
   const search=page.getByPlaceholder('Lab ID / name / barcode ↵');
   await search.fill(visit.lab_no);
