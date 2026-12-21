@@ -407,6 +407,9 @@ export function initSchema() {
   }
 
   const regCols = db.prepare(`PRAGMA table_info(registrations)`).all().map(c => c.name);
+  for (const column of ["visit_by","ward_bed","channel","phlebotomist","priority","fasting","dispatch_to"]) {
+    if (!regCols.includes(column)) db.exec(`ALTER TABLE registrations ADD COLUMN ${column} TEXT DEFAULT ''`);
+  }
   if (!regCols.includes('report_sent_at')) {
     db.exec(`ALTER TABLE registrations ADD COLUMN report_sent_at TEXT DEFAULT ''`);
   }

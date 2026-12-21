@@ -182,6 +182,24 @@ export default function BillAndPrintModal({ regId, initialMode = 'bill-letterhea
 
   const sheetPerPage = activeSheetGrid.cols * activeSheetGrid.rows;
 
+  const [picked, setPicked] = useState([]);
+  const [sheets, setSheets] = useState(() => {
+    try { return JSON.parse(localStorage.getItem('lims_used_labels_v1')) || {}; }
+    catch { return {}; }
+  });
+  const sheetId = barcodePresetId + ':' + activeSheetGrid.cols + 'x' + activeSheetGrid.rows;
+  const used = sheets[sheetId] || [];
+  const updateSheet = slots => {
+    const next = { ...sheets, [sheetId]: slots };
+    setSheets(next);
+    try { localStorage.setItem('lims_used_labels_v1', JSON.stringify(next)); }
+    catch { window.alert('Sheet saved in memory only. Check positions next time.'); }
+  };
+  const [manual, setManual] = useState(false);
+  const resetSelection = () => { setPicked([]); setManual(false); setSheetAdvanceNote(null); };
+  useEffect(resetSelection, [sheetId]);
+  const nonePicked = mode === 'barcode' && manual && !picked.length;
+
   const saveBarcodePrefs = (nextSlotOverride = null) => {
     try {
       const slotToSave = nextSlotOverride ?? pendingNextSlotRef.current ?? barcodeStartSlot;
@@ -202,10 +220,19 @@ export default function BillAndPrintModal({ regId, initialMode = 'bill-letterhea
   }, [barcodePresetId, barcodeShowBorders, barcodeCount, barcodeStartSlot, barcodeCustomLayout]);
 
   const recordBarcodePrinted = () => {
+    if (manual) {
+      updateSheet([...new Set([...used, ...picked])]);
+      setPicked([]);
+      return;
+    }
     const start = Math.max(1, Number(barcodeStartSlot || 1));
     const count = Math.max(1, Number(barcodeCount || 1));
     const nextSlot = ((start - 1 + count) % sheetPerPage) + 1;
     const lastPrinted = ((start - 1 + count - 1) % sheetPerPage) + 1;
+    const end = start + count - 1;
+    updateSheet(end > sheetPerPage
+      ? Array.from({ length: lastPrinted }, (_, i) => i + 1)
+      : [...new Set([...used, ...Array.from({ length: count }, (_, i) => start + i)])]);
     pendingNextSlotRef.current = nextSlot;
     saveBarcodePrefs(nextSlot);
     setSheetAdvanceNote({
@@ -215,12 +242,13 @@ export default function BillAndPrintModal({ regId, initialMode = 'bill-letterhea
   };
 
   const barcodeOptions = useMemo(() => ({
+    slots: manual ? picked : undefined,
     count: Math.max(1, Number(barcodeCount || 1)),
     startSlot: Math.max(1, Number(barcodeStartSlot || 1)),
     presetId: barcodePresetId,
     showBorders: barcodeShowBorders,
     customLayout: barcodeCustomLayout
-  }), [barcodeCount, barcodeStartSlot, barcodePresetId, barcodeShowBorders, barcodeCustomLayout]);
+  }), [manual, picked, barcodeCount, barcodeStartSlot, barcodePresetId, barcodeShowBorders, barcodeCustomLayout]);
 
   useEffect(() => {
     if (!reg || !settings) return;
@@ -229,7 +257,7 @@ export default function BillAndPrintModal({ regId, initialMode = 'bill-letterhea
     const isReportMode = mode === 'plain' || mode === 'letterhead';
 
     // When all reports are unchecked, clear preview immediately without generating a PDF
-    if (isReportMode && pdfOptions.selectedTestIds && pdfOptions.selectedTestIds.length === 0) {
+    if (nonePicked || (isReportMode && pdfOptions.selectedTestIds && pdfOptions.selectedTestIds.length === 0)) {
       setBlobUrl(null);
       setPageImages([]);
       setRendering(false);
@@ -298,13 +326,13 @@ export default function BillAndPrintModal({ regId, initialMode = 'bill-letterhea
     }
     else if (mode === 'barcode') {
       generateBarcodePdf(reg, settings, 'download', barcodeOptions);
-      recordBarcodePrinted();
     }
   };
 
   const handlePrint = () => {
-    iframeRef.current?.contentWindow?.print();
-    if (mode === 'barcode') {
+    if (nonePicked || rendering || !iframeRef.current?.contentWindow) return;
+    iframeRef.current.contentWindow.print();
+    if (mode === 'barcode' && window.confirm('Did all stickers print correctly? Cancel keeps this sheet unchanged.')) {
       recordBarcodePrinted();
     }
   };
@@ -376,14 +404,14 @@ export default function BillAndPrintModal({ regId, initialMode = 'bill-letterhea
               <option value={100}>100%</option>
             </select>
             <button
-              onClick={handlePrint}
+              disabled={nonePicked || rendering || !blobUrl} onClick={handlePrint}
               className="px-3 py-1.5 bg-sky-600 hover:bg-sky-700 text-white rounded text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
             >
               <Printer className="w-3.5 h-3.5" />
               Print
             </button>
             <button
-              onClick={handleDownload}
+              disabled={nonePicked} onClick={handleDownload}
               className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
             >
               <Download className="w-3.5 h-3.5" />
@@ -506,7 +534,7 @@ export default function BillAndPrintModal({ regId, initialMode = 'bill-letterhea
                     onClick={() => {
                       pendingNextSlotRef.current = null;
                       setSheetAdvanceNote(null);
-                      setBarcodeStartSlot(1);
+                      resetSelection(); updateSheet([]); setBarcodeStartSlot(1);
                     }}
                     title="Reset back to Sticker #1 (when loading a fresh A4 sheet)"
                     className="px-2 py-1 bg-white hover:bg-sky-50 text-sky-800 border border-sky-300 rounded text-[11px] font-bold cursor-pointer"
@@ -519,7 +547,7 @@ export default function BillAndPrintModal({ regId, initialMode = 'bill-letterhea
                     onClick={() => setShowSlotMap(v => !v)}
                     className="px-2 py-1 bg-white hover:bg-slate-200 text-slate-700 border border-slate-300 rounded text-[11px] font-semibold cursor-pointer"
                   >
-                    {showSlotMap ? 'Hide Grid' : `Sheet Map (${barcodeStartSlot}/${sheetPerPage})`}
+                    {showSlotMap ? 'Hide Grid' : manual ? 'Selected: ' + picked.length : `Sheet Map (${barcodeStartSlot}/${sheetPerPage})`}
                   </button>
                 </div>
 
@@ -574,8 +602,12 @@ export default function BillAndPrintModal({ regId, initialMode = 'bill-letterhea
             {showSlotMap && (
               <div data-testid="barcode-slot-map" className="p-2.5 bg-white border border-slate-300 rounded-lg space-y-1.5">
                 <div className="flex items-center justify-between text-[11px]">
-                  <span className="font-bold text-slate-700">Click the first available sticker on your {sheetPerPage}-label Saco sheet:</span>
-                  <span className="text-slate-500">Gray = Peeled • Blue = Printing Now</span>
+                  <span className="font-bold text-slate-700"><button type="button" className="border rounded p-1 mr-2" onClick={() => {
+                    if (manual) resetSelection();
+                    else { setManual(true); setSheetAdvanceNote(null); }
+                  }}>{manual ? 'Return to consecutive labels' : 'Pick individual labels'}</button>
+                  {manual ? picked.length + ' selected · overrides count and start' : 'Click a starting position'}</span>
+                  <span className="text-slate-500">Gray = Used • Blue = Selected</span>
                 </div>
                 <div
                   className="grid gap-1"
@@ -583,8 +615,8 @@ export default function BillAndPrintModal({ regId, initialMode = 'bill-letterhea
                 >
                   {Array.from({ length: sheetPerPage }, (_, idx) => {
                     const slotNum = idx + 1;
-                    const isPeeled = slotNum < barcodeStartSlot;
-                    const isPrintingHere = slotNum >= barcodeStartSlot && slotNum < barcodeStartSlot + Number(barcodeCount || 1);
+                    const isPeeled = used.includes(slotNum);
+                    const isPrintingHere = manual ? picked.includes(slotNum) : slotNum >= barcodeStartSlot && slotNum < barcodeStartSlot + Number(barcodeCount || 1);
                     return (
                       <button
                         key={slotNum}
@@ -593,7 +625,10 @@ export default function BillAndPrintModal({ regId, initialMode = 'bill-letterhea
                         onClick={() => {
                           pendingNextSlotRef.current = null;
                           setSheetAdvanceNote(null);
-                          setBarcodeStartSlot(slotNum);
+                          if (manual) {
+                            if (isPeeled && !picked.includes(slotNum) && !window.confirm('Reuse a marked sticker?')) return;
+                            setPicked(prev => prev.includes(slotNum) ? prev.filter(n => n !== slotNum) : [...prev, slotNum]);
+                          } else setBarcodeStartSlot(slotNum);
                         }}
                         className={`py-1 rounded text-[10px] font-mono font-bold border cursor-pointer transition ${
                           isPrintingHere

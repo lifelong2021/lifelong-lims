@@ -63,6 +63,13 @@ export default function RegistrationForm({
       online_paid: '',
       payment_ref: '',
       notes: '',
+      visit_by: '',
+      ward_bed: '',
+      channel: '',
+      phlebotomist: '',
+      priority: '',
+      fasting: '',
+      dispatch_to: '',
       tests: []
     };
   });
@@ -118,6 +125,13 @@ export default function RegistrationForm({
             paid_amount_existing: data.paid_amount || 0,
             payment_ref: data.payment_ref || '',
             notes: data.notes || '',
+            visit_by: data.visit_by || '',
+            ward_bed: data.ward_bed || '',
+            channel: data.channel || '',
+            phlebotomist: data.phlebotomist || '',
+            priority: data.priority || '',
+            fasting: data.fasting || '',
+            dispatch_to: data.dispatch_to || '',
             tests: ((data.bill_items && data.bill_items.length > 0) ? data.bill_items : (data.tests || [])).map(t => ({
               test_id: t.test_id,
               test_code: t.test_code,
@@ -163,6 +177,13 @@ export default function RegistrationForm({
         online_paid: '',
         payment_ref: '',
         notes: '',
+        visit_by: '',
+        ward_bed: '',
+        channel: '',
+        phlebotomist: '',
+        priority: '',
+        fasting: '',
+        dispatch_to: '',
         tests: []
       }));
       setPaidTouched(false);
@@ -885,9 +906,34 @@ export default function RegistrationForm({
                   data-reg-nav="true"
                   value={form.notes}
                   onChange={e => setForm(f => ({ ...f, notes: e.target.value }))}
-                  placeholder="Optional fasting / clinical note"
+                  placeholder="Optional clinical note"
                   className="w-full border border-slate-300 rounded px-2.5 py-1.5 text-xs focus:outline-none focus:border-sky-500"
                 />
+              </div>
+              <div className="col-span-12 grid grid-cols-2 md:grid-cols-4 xl:grid-cols-7 gap-2">
+                {[
+                  ['visit_by', 'Visit by', ['Walk-in', 'Home collection', 'Centre', 'Hospital']],
+                  ['ward_bed', 'Ward / Bed'],
+                  ['channel', 'Channel'],
+                  ['phlebotomist', 'Phlebotomist'],
+                  ['priority', 'Priority', ['Routine', 'Urgent', 'STAT']],
+                  ['fasting', 'Fasting', ['Yes', 'No', 'Unknown']],
+                  ['dispatch_to', 'Dispatch to', ['Patient', 'Doctor', 'Centre', 'Collect at lab']]
+                ].map(([key, label, choices]) => {
+                  const props = {
+                    'data-reg-nav': 'true',
+                    className: 'w-full border border-slate-300 bg-white rounded px-2 py-1.5 text-xs focus:border-sky-500',
+                    value: form[key] ?? '',
+                    onChange: event => {
+                      const value = event.target.value;
+                      setForm(prev => ({ ...prev, [key]: value }));
+                    }
+                  };
+                  return <label key={key} className="text-[11px] font-semibold text-slate-600">{label}
+                    {choices ? <select {...props}><option value="" />{choices.map(c => <option key={c}>{c}</option>)}</select>
+                      : <input type="text" {...props} />}
+                  </label>;
+                })}
               </div>
             </div>
           </div>

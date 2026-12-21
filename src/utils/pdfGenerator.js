@@ -1,3 +1,4 @@
+import { labelSlots } from './labelSlots.js';
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import JsBarcode from 'jsbarcode';
@@ -1811,8 +1812,6 @@ export function generateBarcodePdf(reg, settings, outputMode = 'download', barco
       }
     : baseLayout;
 
-  const totalCount = Math.max(1, Math.min(100, Number(barcodeOptions.count || 1)));
-  const startSlot = Math.max(1, Number(barcodeOptions.startSlot || 1)); // 1-based sticker index on sheet
   const showBorders = Boolean(barcodeOptions.showBorders);
 
   const sourceList = (reg.tests && reg.tests.length > 0) ? reg.tests : (reg.bill_items || []);
@@ -1829,8 +1828,9 @@ export function generateBarcodePdf(reg, settings, outputMode = 'download', barco
   const padX = cardW < 55 ? 2.0 : 3.2;
   const padY = cardH < 25 ? 1.8 : 2.8;
 
-  for (let i = 0; i < totalCount; i++) {
-    const globalSlot = (startSlot - 1) + i;
+  const positions = labelSlots(barcodeOptions, perPage);
+  for (let i = 0; i < positions.length; i++) {
+    const globalSlot = positions[i] - 1;
     const pageIdx = Math.floor(globalSlot / perPage);
     while (doc.getNumberOfPages() <= pageIdx) {
       doc.addPage();

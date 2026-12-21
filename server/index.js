@@ -905,8 +905,9 @@ app.post('/api/registrations', (req, res) => {
         phone, email, address, doctor_id, referred_by_name, sample_collected_at, sample_received_at, reported_at,
         gross_total, discount_amount, discount_pct, less_by, discount_reason,
         net_amount, paid_amount, cash_paid, online_paid, payment_mode, payment_ref,
-        due_amount, payment_status, report_status, notes
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'PENDING', ?)
+        due_amount, payment_status, report_status, notes,
+        visit_by, ward_bed, channel, phlebotomist, priority, fasting, dispatch_to
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'PENDING', ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
       lab_no, barcode, reg_date, reg_time, b.title || 'Mr.', b.patient_name.trim(), Number(b.age || 0), b.age_unit || 'Years', b.gender || 'Male',
       b.phone || '', b.email || '', b.address || '', b.doctor_id || null, doctorName,
@@ -915,7 +916,14 @@ app.post('/api/registrations', (req, res) => {
       String(b.reported_at || '').trim(),
       gross_total, discount_amount, discount_pct, less_by_val, discount_reason_val,
       net_amount, paid_amount, cash_paid, online_paid, payment_mode, b.payment_ref || '',
-      due_amount, payment_status, b.notes || ''
+      due_amount, payment_status, b.notes || '',
+      String(b.visit_by ?? '').trim(),
+      String(b.ward_bed ?? '').trim(),
+      String(b.channel ?? '').trim(),
+      String(b.phlebotomist ?? '').trim(),
+      String(b.priority ?? '').trim(),
+      String(b.fasting ?? '').trim(),
+      String(b.dispatch_to ?? '').trim()
     );
 
     const regId = regInfo.lastInsertRowid;
@@ -1106,7 +1114,8 @@ app.put('/api/registrations/:id', (req, res) => {
         phone = ?, email = ?, address = ?, doctor_id = ?, referred_by_name = ?,
         sample_collected_at = ?, sample_received_at = ?, reported_at = ?,
         gross_total = ?, discount_amount = ?, discount_pct = ?, less_by = ?, discount_reason = ?,
-        net_amount = ?, due_amount = ?, payment_status = ?, report_status = ?, notes = ?, updated_at = CURRENT_TIMESTAMP
+        net_amount = ?, due_amount = ?, payment_status = ?, report_status = ?, notes = ?,
+        visit_by = ?, ward_bed = ?, channel = ?, phlebotomist = ?, priority = ?, fasting = ?, dispatch_to = ?, updated_at = CURRENT_TIMESTAMP
       WHERE id = ?
     `).run(
       nextLabNo, nextBarcode,
@@ -1117,7 +1126,14 @@ app.put('/api/registrations/:id', (req, res) => {
       b.doctor_id !== undefined ? (b.doctor_id || null) : existing.doctor_id, doctorName,
       nextCollected, nextReceived, nextReported,
       gross_total, discount_amount, discount_pct, b.less_by ?? existing.less_by, b.discount_reason ?? existing.discount_reason,
-      net_amount, due_amount, payment_status, report_status, b.notes ?? existing.notes, regId
+      net_amount, due_amount, payment_status, report_status, b.notes ?? existing.notes,
+      String(b.visit_by ?? existing.visit_by ?? '').trim(),
+      String(b.ward_bed ?? existing.ward_bed ?? '').trim(),
+      String(b.channel ?? existing.channel ?? '').trim(),
+      String(b.phlebotomist ?? existing.phlebotomist ?? '').trim(),
+      String(b.priority ?? existing.priority ?? '').trim(),
+      String(b.fasting ?? existing.fasting ?? '').trim(),
+      String(b.dispatch_to ?? existing.dispatch_to ?? '').trim(), regId
     );
 
     db.exec('COMMIT');

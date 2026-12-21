@@ -350,7 +350,7 @@ function TypableSearchCombo({
   }, [hiIdx, open]);
 
   const pickOption = (opt, moveNextAfter = true) => {
-    const nextVal = onPickTransform ? onPickTransform(opt, value) : opt;
+    const nextVal = opt !== '' && onPickTransform ? onPickTransform(opt, value) : opt;
     onChange(nextVal);
     setOpen(false);
     setFilterMode(false);
@@ -383,7 +383,7 @@ function TypableSearchCombo({
     if (e.key === 'Enter') {
       e.preventDefault();
       e.stopPropagation();
-      if (open && hiIdx >= 0 && filteredOpts[hiIdx]) {
+      if (open && hiIdx >= 0 && hiIdx < filteredOpts.length) {
         pickOption(filteredOpts[hiIdx], true);
       } else {
         setOpen(false);
@@ -420,7 +420,7 @@ function TypableSearchCombo({
             setOpen(true);
             const cur = String(value || '').trim().toLowerCase();
             const matchIdx = cur ? uniqueOpts.findIndex(o => o.toLowerCase() === cur) : -1;
-            setHiIdx(matchIdx >= 0 ? matchIdx : (uniqueOpts.length > 0 ? 0 : -1));
+            setHiIdx(matchIdx);
           }}
           onChange={e => {
             const v = e.target.value;
@@ -1255,8 +1255,20 @@ export default function ReportEntryView({
   const filteredQueue = registrationsList.filter(r => {
     const q = queueSearch.trim().toLowerCase();
     if (!q) return true;
-    return r.lab_no.toLowerCase().includes(q) || r.patient_name.toLowerCase().includes(q) || r.barcode.toLowerCase().includes(q);
+    return [r.lab_no, r.patient_name, r.barcode].some(field => String(field ?? '').toLowerCase().includes(q));
   });
+
+  const openVisit = async id => {
+    if (loading || saving || regRef.current?.id === id) return;
+    if (regRef.current && saveVersionRef.current !== lastSavedVersionRef.current) {
+      const saved = await persistDraftSilently();
+      if (!saved || saveVersionRef.current !== lastSavedVersionRef.current) {
+        setMessage('Draft not saved. Please review before changing patients.');
+        return;
+      }
+    }
+    onSelectRegId(id);
+  };
 
   const flagStyle = (flag) => {
     if (flag === 'HIGH') return 'bg-rose-100 text-rose-800 border-rose-300 font-bold';
@@ -1293,7 +1305,19 @@ export default function ReportEntryView({
               type="text"
               value={queueSearch}
               onChange={e => setQueueSearch(e.target.value)}
-              placeholder="Filter Lab No / Name..."
+              placeholder="Lab ID / name / barcode ↵"
+              onKeyDown={event => {
+                if (event.key !== 'Enter') return;
+                event.preventDefault();
+                event.stopPropagation();
+                const q = queueSearch.trim().toLowerCase();
+                if (!q) return;
+                const exact = filteredQueue.filter(item => [item.lab_no, item.barcode]
+                  .some(field => String(field ?? '').toLowerCase() === q));
+                const hits = exact.length ? exact : filteredQueue;
+                if (hits.length === 1) openVisit(hits[0].id);
+                else setMessage(hits.length ? 'Multiple matches. Select a visit.' : 'No matching visit.');
+              }}
               className="w-full pl-8 pr-2 py-1.5 text-xs border border-slate-300 rounded-lg focus:outline-none focus:border-sky-500"
             />
           </div>
@@ -1305,10 +1329,7 @@ export default function ReportEntryView({
             return (
               <button
                 key={item.id}
-                onClick={async () => {
-                  await persistDraftSilently({ expandAll: true });
-                  onSelectRegId(item.id);
-                }}
+                onClick={() => openVisit(item.id)}
                 className={`w-full text-left p-2.5 transition cursor-pointer ${
                   active ? 'bg-sky-50 border-l-4 border-l-sky-600' : 'hover:bg-slate-50'
                 }`}
@@ -1358,6 +1379,8 @@ export default function ReportEntryView({
                   <div className="flex items-center gap-2">
                     <h2 className="text-base font-bold text-slate-900">
                       {reg.title} {reg.patient_name}
+                      {reg.priority === 'STAT' && <span className="ml-2 text-rose-700">STAT</span>}
+                      {reg.fasting && <small className="ml-2 text-slate-600">Fasting: {reg.fasting}</small>}
                     </h2>
                     <span className="px-2 py-0.5 rounded bg-sky-100 text-sky-800 text-xs font-bold">{reg.lab_no}</span>
                     <span className={`px-2 py-0.5 rounded text-xs font-bold ${
