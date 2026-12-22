@@ -103,6 +103,7 @@ export default function TopMenuBar({
       id: 'utility',
       label: 'UTILITY',
       items: [
+        { code:'L',label:'Lab operations & audit',icon:ClipboardCheck,action:()=>onNavigate('operations') },
         { code: '1', label: 'Control Center (Password Protected)', shortcut: 'T', icon: Sliders, action: () => onOpenControlCenter?.() },
         { code: '2', label: 'Backup / Export Database', icon: Download, action: () => onDownloadBackup?.() },
         { code: '3', label: 'Staff Login & Access (User Master)', icon: KeyRound, action: () => onNavigate('user-master') },
@@ -251,6 +252,7 @@ export default function TopMenuBar({
           </button>
         </nav>
 
+        <div className="flex gap-1 items-center"><button type="button" onClick={()=>onNavigate('operations')} className="desk-nav" data-testid="operations-open"><ClipboardCheck size={14}/> Operations</button><button type="button" title="Control Centre" className="desk-nav" onClick={()=>onOpenControlCenter?.()}><Sliders size={14}/> Control Centre</button></div>
         {/* Barcode / Lab No Quick Scanner + Mindray LAN + Toggle Control Centre */}
         <div className="flex items-center gap-2 shrink-0">
           <form onSubmit={handleScanSubmit} className="hidden xl:flex items-center relative">
@@ -293,7 +295,7 @@ export default function TopMenuBar({
             title={showRightPanel ? 'Hide Shortcuts Control Centre' : 'Show Shortcuts Control Centre'}
           >
             {showRightPanel ? <PanelRightClose className="w-3.5 h-3.5" /> : <PanelRightOpen className="w-3.5 h-3.5" />}
-            <span className="hidden 2xl:inline text-[11px]">Control Centre</span>
+            <span className="hidden 2xl:inline text-[11px]">Shortcuts</span>
           </button>
         </div>
       </div>

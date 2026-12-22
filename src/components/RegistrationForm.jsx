@@ -193,6 +193,22 @@ export default function RegistrationForm({
     }
   }, [editId]);
 
+  const [pins,setPins]=useState(()=>JSON.parse(localStorage.getItem('lims.pins')||'[]'));
+  const [recent,setRecent]=useState(()=>JSON.parse(localStorage.getItem('lims.recentTests')||'[]'));
+  const [quick,setQuick]=useState('All');
+  const [lastVisit,setLastVisit]=useState('');
+  const phoneKey=String(form.phone||'').replace(/\D/g,'');
+  const matches=registrationsList.filter(x=>x.id!==editId && ((phoneKey.length===10&&String(x.phone||'').replace(/\D/g,'')===phoneKey)||
+    (form.patient_name?.trim().length>=4 && x.patient_name.toLowerCase().trim()===form.patient_name.trim().toLowerCase())));
+  const sampleGroups=[...new Set(form.tests.map(t=>t.sample_type||'Not specified'))];
+  const nextNumber=async(force=false)=>{
+    try{const next=await apiFetch('/registrations/next-numbers');
+      setForm(f=>!force&&(f.lab_no||f.barcode)?f:{...f,lab_no:next.lab_no,barcode:next.barcode});
+    }catch(e){setError(e.message)}
+  };
+  useEffect(()=>{if(!editId&&cc.auto_lab_id!==false)nextNumber()},[editId]);
+  useEffect(()=>{const fn=e=>{if(e.ctrlKey&&e.key.toLowerCase()==='s'&&!saving&&!document.querySelector('[data-modal=true]')){e.preventDefault();handleSubmit('none')}};
+    window.addEventListener('keydown',fn);return ()=>window.removeEventListener('keydown',fn)});
   const departments = useMemo(() => {
     const set = new Set(testsMaster.filter(t => t.is_active !== 0).map(t => t.department));
     return ['ALL', ...Array.from(set)];
@@ -206,16 +222,17 @@ export default function RegistrationForm({
       if (!q) return true;
       return t.name.toLowerCase().includes(q) || t.code.toLowerCase().includes(q) || t.department.toLowerCase().includes(q);
     });
+    if (!q && quick!=='All')return (quick==='Pinned'?pins:recent).map(id=>list.find(t=>t.id===id)).filter(Boolean);
     if (!q) return list;
     return [...list].sort((a, b) => {
       const aCode = (a.code || '').toLowerCase();
       const bCode = (b.code || '').toLowerCase();
       const aName = (a.name || '').toLowerCase();
       const bName = (b.name || '').toLowerCase();
-      const score = (c, n) => (c === q ? 0 : c.startsWith(q) ? 1 : n.startsWith(q) ? 2 : c.includes(q) ? 3 : 4);
+      const score = (c, n) => (c === q ? 0 : n===q ? 1 : c.startsWith(q) ? 2 : n.startsWith(q) ? 2 : c.includes(q) ? 3 : 4);
       return score(aCode, aName) - score(bCode, bName) || aName.localeCompare(bName);
     });
-  }, [testsMaster, testSearch, deptFilter]);
+  }, [testsMaster, testSearch, deptFilter,quick,pins,recent]);
 
   const doctorOptions = useMemo(() => {
     const base = [
@@ -354,7 +371,8 @@ export default function RegistrationForm({
       e.preventDefault();
       if (filteredTests.length > 0 && (testHighlightIdx >= 0 || testSearch.trim() !== '')) {
         const idx = testHighlightIdx >= 0 && testHighlightIdx < filteredTests.length ? testHighlightIdx : 0;
-        toggleTest(filteredTests[idx]);
+        if(form.tests.some(t=>t.test_id===filteredTests[idx].id)){setError('Test already selected. Remove it from the order to change it.');return;}
+        setError('');toggleTest(filteredTests[idx]);
         setTestSearch('');
         setTestHighlightIdx(-1);
         testSearchInputRef.current?.focus();
@@ -424,8 +442,9 @@ export default function RegistrationForm({
   const toggleTest = (t) => {
     const exists = form.tests.some(item => item.test_id === t.id);
     if (exists) {
-      setForm(f => ({ ...f, tests: f.tests.filter(item => item.test_id !== t.id) }));
+      setError('Already selected. Remove this test using the order list.');
     } else {
+      setError('');
       setForm(f => ({
         ...f,
         tests: [
@@ -525,6 +544,8 @@ export default function RegistrationForm({
         ? await apiFetch(`/registrations/${editId}`, { method: 'PUT', body: payload })
         : await apiFetch('/registrations', { method: 'POST', body: payload });
 
+      const ordered=[...new Set([...form.tests.map(t=>t.test_id),...recent])].slice(0,24);
+      localStorage.setItem('lims.recentTests',JSON.stringify(ordered));setRecent(ordered);
       onSaved(saved, postAction);
     } catch (e) {
       setError(e.message);
@@ -539,7 +560,9 @@ export default function RegistrationForm({
 
   return (
     <div ref={formRootRef} onKeyDownCapture={handleFormEnterCapture} className="p-4 space-y-3">
-      {/* Header + Quick Switch for Edit Mode */}
+      {matches.length>0&&!editId&&<div className="desk-row bg-amber-50"><b>Possible previous visit</b>
+        <select aria-label="Choose previous patient" value={lastVisit} onChange={e=>setLastVisit(e.target.value)}><option value="">Check identity before copying</option>{matches.map(x=><option key={x.id} value={x.id}>{x.lab_no} · {x.patient_name} · {x.reg_date} · {x.gender} · Due {formatCurrency(x.due_amount)}</option>)}</select>
+        <button disabled={!lastVisit} onClick={()=>{const p=matches.find(x=>x.id===+lastVisit);if(p)setForm(f=>({...f,title:p.title,patient_name:p.patient_name,gender:p.gender,phone:p.phone,email:p.email,address:p.address,age:''}))}}>Copy contact details</button></div>}
       <div className="flex flex-wrap items-center justify-between gap-3 bg-white p-3 rounded-xl border border-slate-200 shadow-2xs">
         <div className="flex items-center gap-2.5">
           <button onClick={onCancel} className="p-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 cursor-pointer">
@@ -553,7 +576,7 @@ export default function RegistrationForm({
             <p className="text-[11px] text-slate-500">
               {isEdit
                 ? 'Modify Lab ID, tests, patient info, discount (Less By) or save updated bill. Entered test results are preserved.'
-                : 'Enter your Lab ID & Sample Barcode manually with instant Cash / Online / Split billing.'}
+                : 'Enter or Tab moves forward · Shift + Enter moves back · Ctrl + S saves'}
             </p>
           </div>
         </div>
@@ -965,7 +988,7 @@ export default function RegistrationForm({
               </div>
             </div>
 
-            {/* Department Pills */}
+            <div className="quick-strip">{['All','Pinned','Recent'].map(x=><button type="button" key={x} className={quick===x?'active':''} onClick={()=>{setQuick(x);setTestSearch('');setDeptFilter('ALL')}}>{x}</button>)}<small>{filteredTests.length} tests · ★ pins a test</small></div>
             <div className="flex items-center gap-1 overflow-x-auto pb-1">
               {departments.map(dept => (
                 <button
@@ -1017,6 +1040,7 @@ export default function RegistrationForm({
                     </div>
                     <div className="flex items-center gap-1.5 shrink-0">
                       <span className="text-xs font-bold text-slate-900">{formatCurrency(t.price)}</span>
+                      <span title="Pin or unpin" className="text-lg px-1 text-amber-600" onClick={e=>{e.stopPropagation();const next=pins.includes(t.id)?pins.filter(id=>id!==t.id):[...pins,t.id];setPins(next);localStorage.setItem('lims.pins',JSON.stringify(next))}}>{pins.includes(t.id)?'★':'☆'}</span>
                       {selected && <Check className="w-4 h-4 text-sky-600" />}
                     </div>
                   </button>
@@ -1037,6 +1061,7 @@ export default function RegistrationForm({
               <span className="text-xs font-bold text-slate-900">Gross: {formatCurrency(grossTotal)}</span>
             </div>
 
+            {!!sampleGroups.length&&<div className="quick-strip">{sampleGroups.map(s=><span key={s}>{s}</span>)}</div>}
             {form.tests.length === 0 ? (
               <div className="py-6 text-center text-xs text-slate-400">
                 Click tests from the left panel to add to bill.
@@ -1335,11 +1360,9 @@ export default function RegistrationForm({
             )}
 
             {/* Action Buttons */}
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1">
-              <button
-                type="button"
-                data-reg-nav="true"
-                data-testid="reg-save-bill-btn"
+            <div className="grid grid-cols-2 gap-2 pt-1">
+              <button className="primary p-2 rounded text-xs font-semibold" type="button" disabled={saving} onClick={()=>handleSubmit('entry')}>Save &amp; enter results</button>
+              <button type="button" data-reg-nav="true" data-testid="reg-save-bill-btn"
                 disabled={saving}
                 onClick={() => handleSubmit('none')}
                 className="flex items-center justify-center gap-1.5 py-2 px-3 bg-slate-800 hover:bg-slate-900 text-white rounded-lg text-xs font-semibold cursor-pointer disabled:opacity-50 focus:ring-2 focus:ring-sky-400"

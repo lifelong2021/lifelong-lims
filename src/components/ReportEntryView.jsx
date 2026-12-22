@@ -1,3 +1,4 @@
+import VisitStrip,{Previous} from './VisitStrip.jsx';
 import { enableReportFaces } from '../utils/reportFaces.js';
 import { plateletSuggestion, lipidEstimate } from '../utils/resultAssist.js';
 import { archiveReports } from '../utils/archiveReports.js';
@@ -533,6 +534,11 @@ export default function ReportEntryView({
   const cc = settings?.control_center_config || {};
   const canVerify = !currentUser || currentUser.role === 'ADMIN' || Boolean(currentUser.permissions?.can_verify_reports);
   const [reg, setReg] = useState(null);
+  const [selectedPanel,setSelectedPanel]=useState(null),[focusMode,setFocusMode]=useState(false),[history,setHistory]=useState([]);
+  useEffect(()=>{const key=e=>{
+    if(document.querySelector('[data-modal=true]'))return;
+    if(e.ctrlKey&&e.key.toLowerCase()==='s'){e.preventDefault();persistDraftSilently({expandAll:true})}
+  };window.addEventListener('keydown',key);return ()=>window.removeEventListener('keydown',key)});
   const [tests, setTests] = useState([]);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -621,7 +627,7 @@ export default function ReportEntryView({
       return;
     }
     const ext = evaluateExtreme(row, expandedVal, reg.gender, reg.age, reg.age_unit);
-    if (ext) {
+    if (ext && (cc.extreme_value_popups!==false || row.critical_low!=null || row.critical_high!=null)) {
       setTimeout(() => {
         setExtremeAlert({
           tIdx,
@@ -728,7 +734,7 @@ export default function ReportEntryView({
               (rObj.parameter_name.toLowerCase() === 'basophils' || rObj.parameter_name.toLowerCase() === 'monocytes')
             ) {
               const ds = getDiffSummary(tObj);
-              if (ds.hasAny && ds.total !== 100) {
+              if (cc.enforce_diff_wbc_100!==false && ds.hasAny && ds.total !== 100) {
                 setDiffAlert({ tIdx: Number(tIdxAttr), verifyAfter: null });
                 return;
               }
@@ -861,7 +867,7 @@ export default function ReportEntryView({
       let renalCreatinine = null;
 
       const copy = prev.map((t, ti) => {
-        if (ti !== tIdx) return t;
+        if (ti !== tIdx || ['VERIFIED','APPROVED'].includes(t.result_status)) return t;
         const editedParamLow = (t.results[rIdx]?.parameter_name || '').toLowerCase().trim();
         const updatedResults = t.results.map((r, ri) => {
           if (ri !== rIdx) return r;
@@ -869,6 +875,7 @@ export default function ReportEntryView({
           return { ...r, result_value: newVal, flag };
         });
 
+        if(cc.auto_calculate_indices===false)return {...t,results:updatedResults};
         // Smart auto-calculations within the same test panel
         const findVal = (substr) => {
           const item = updatedResults.find(x => (x.section_name || '').toUpperCase() !== 'SMEAR STUDY' && x.parameter_name.toLowerCase().includes(substr));
@@ -1252,12 +1259,19 @@ export default function ReportEntryView({
     if (!reg) return;
     const reqVer = saveVersionRef.current;
     const preparedTests = prepareTestsWithShorthand(tests, reg, false);
+    if(verifyAll){
+      const blank=preparedTests.filter(t=>t.results.some(r=>!r.hide_from_print)&&!t.results.some(r=>!r.hide_from_print&&String(r.result_value??'').trim()));
+      if(blank.length){setSelectedPanel(blank[0].id);setMessage('Error · Missing results for '+blank.map(t=>t.test_name).join(', '));return}
+      const alerts=preparedTests.flatMap(t=>t.results.filter(r=>String(r.result_value??'').trim()&&((r.critical_low!=null&&+r.result_value<=r.critical_low)||(r.critical_high!=null&&+r.result_value>=r.critical_high))).map(r=>r.parameter_name+' '+r.result_value+' '+r.unit));
+      if(alerts.length&&!window.confirm('Critical values. Confirm review before verification.\n'+alerts.join('\n')))return;
+      if(!window.confirm('Verify all '+preparedTests.length+' orders for '+reg.patient_name+' ('+reg.lab_no+')? Verify only after reviewing each result.'))return;
+    }
     setTests(preparedTests);
 
     if (!skipDiffCheck) {
       for (let i = 0; i < preparedTests.length; i++) {
         const ds = getDiffSummary(preparedTests[i]);
-        if (ds.hasAny && ds.total !== 100) {
+        if (cc.enforce_diff_wbc_100!==false && ds.hasAny && ds.total !== 100) {
           setDiffAlert({ tIdx: i, verifyAfter: verifyAll });
           return;
         }
@@ -1338,7 +1352,7 @@ export default function ReportEntryView({
   };
 
   return (
-    <div className="p-3 grid grid-cols-1 lg:grid-cols-12 gap-2.5 h-full">
+    <div className={'report-work p-3 grid grid-cols-1 lg:grid-cols-12 gap-2.5 h-full '+(focusMode?'report-focus':'')}>
       {/* Left 2 Cols: Compact Patient Report Worklist Selector */}
       <div className="lg:col-span-2 bg-white rounded-xl border border-slate-200 shadow-2xs flex flex-col max-h-[calc(100vh-76px)]">
         <div className="p-2.5 border-b border-slate-200 bg-slate-50 flex items-center justify-between">
@@ -1538,7 +1552,7 @@ export default function ReportEntryView({
                         ? 'Unsaved...'
                         : autoSaveStatus === 'error'
                           ? 'Auto-Save Error'
-                          : 'Auto-Save On'}
+                          : cc.auto_save_drafts===false?'Manual save':'Auto-Save On'}
                 </span>
                 {cc.sample_report_style !== false && <button type="button" className="text-xs border rounded p-1 bg-white text-sky-800"
                   title="Use local Calibri, Cambria and Arial fonts for PDFs in this tab"
@@ -1557,7 +1571,7 @@ export default function ReportEntryView({
                     }
                     handleSave(true);
                   }}
-                  disabled={saving || !canVerify}
+                  id="verify-visit" disabled={saving || !canVerify}
                   title={canVerify ? 'Verify & Sign Report' : 'Verification access restricted by Admin'}
                   className="px-3 py-1.5 bg-teal-600 hover:bg-teal-700 disabled:opacity-50 text-white rounded-lg text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
                 >
@@ -1566,7 +1580,7 @@ export default function ReportEntryView({
                 </button>
                 <button
                   onClick={async () => {
-                    await persistDraftSilently({ expandAll: true });
+                    if(!await persistDraftSilently({ expandAll: true }))return;
                     onOpenPrintModal(reg.id, 'plain');
                   }}
                   className="px-3 py-1.5 bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 rounded-lg text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
@@ -1576,7 +1590,7 @@ export default function ReportEntryView({
                 </button>
                 <button
                   onClick={async () => {
-                    await persistDraftSilently({ expandAll: true });
+                    if(!await persistDraftSilently({ expandAll: true }))return;
                     onOpenPrintModal(reg.id, 'letterhead');
                   }}
                   className="px-3 py-1.5 bg-sky-600 hover:bg-sky-700 text-white rounded-lg text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
@@ -1637,11 +1651,13 @@ export default function ReportEntryView({
               </div>
             )}
 
+            <VisitStrip reg={reg} tests={tests} history={history} setHistory={setHistory} full={focusMode} setFull={setFocusMode} selected={selectedPanel} setSelected={setSelectedPanel} saving={saving} save={()=>persistDraftSilently({expandAll:true})}/>
             {/* Tests Parameter Entry Cards */}
             {tests.map((t, tIdx) => {
               const countRow = t.results?.find(r => /^(platelet (count|cnt\.?)|platelets?|plt)$/i.test(r.parameter_name.trim()));
               const suggestedPlt = countRow ? plateletSuggestion({ ...countRow, result_value: expandShorthandValue(countRow, countRow.result_value) }, reg.gender, reg.age, reg.age_unit) : '';
               const layout = t.cbcLayout;
+              const locked = Boolean(layout?.locked||['VERIFIED','APPROVED'].includes(t.result_status)||reg.report_sent_at);
               const isCbcCompact = Boolean(layout) || /^CBC/i.test(t.test_code || t.test_name) && (t.results || []).some(r => r.section_name === 'BLOOD COUNTS & INDICES');
               const isUrineCompact = /^URINE/i.test(t.test_code || '') && (t.results || []).some(r => r.section_name === 'PHYSICAL EXAMINATION');
 
@@ -1717,6 +1733,7 @@ export default function ReportEntryView({
                   <div key={r.id} data-param-id={r.parameter_id || ''} className="flex items-center justify-between gap-1 py-1 px-2 border-b border-slate-100 last:border-b-0 hover:bg-slate-50">
                     <span className="text-[11px] font-medium text-slate-800 flex-1 min-w-0 leading-tight" title={r.parameter_name}>
                       {r.parameter_name}
+                      <Previous row={r} test={t} history={history}/>
                       {showExpandedHint && (
                         <span className="ml-1 text-[10px] font-mono font-bold text-sky-700">→{expandedHint}</span>
                       )}
@@ -1755,7 +1772,7 @@ export default function ReportEntryView({
                   if (!raw) return { spec: '', grade: '', isNeg: false };
                   const up = raw.toUpperCase();
                   const matched = MALARIA_OPTIONS.find(opt => up.startsWith(opt));
-                  const gr = MALARIA_GRADE_OPTIONS.slice(1).find(g => up.endsWith(g)) || '';
+                  const gr = MALARIA_GRADE_OPTIONS.slice(1).reverse().find(g => up.endsWith(g)) || '';
                   const spec = matched || (gr ? raw.slice(0, raw.length - gr.length).trim() : raw);
                   return { spec, grade: gr, isNeg: up.includes('NOT DETECTED') };
                 };
@@ -1811,7 +1828,7 @@ export default function ReportEntryView({
                   const entries = Object.entries(map);
                   const composed = entries.length
                     ? entries.map(([k, g]) => (g === 'PRESENT' ? k : `${k} (${g})`)).join(', ')
-                    : 'NORMOCYTIC, NORMOCHROMIC';
+                    : '';
                   handleValueChange(tIdx, rbcMorph.rIdx, composed);
                 };
                 const morphMap = parseMorph();
@@ -2176,7 +2193,7 @@ export default function ReportEntryView({
               };
 
               return (
-              <div key={t.id} data-test-id={t.test_id} data-test-name={t.test_name} className="bg-white rounded-xl border border-slate-200 shadow-2xs">
+              <div key={t.id} hidden={!!selectedPanel&&selectedPanel!==t.id} data-test-id={t.test_id} data-test-name={t.test_name} className="bg-white rounded-xl border border-slate-200 shadow-2xs">
                 <div className="px-3 py-1.5 bg-slate-800 text-white rounded-t-xl flex items-center justify-between">
                   <div className="flex items-center gap-2">
                     <ClipboardCheck className="w-4 h-4 text-sky-400" />
@@ -2220,12 +2237,12 @@ export default function ReportEntryView({
                         setMessage(`Synced latest parameters for ${t.test_name} from Test Master.`);
                         } catch(err) { setMessage("Error syncing parameters. " + err.message); }
                       }}
-                      disabled={layout?.locked || saving || ['pending','saving','error'].includes(autoSaveStatus)}
+                      disabled={locked || saving || ['pending','saving','error'].includes(autoSaveStatus)}
                       className="px-2 py-0.5 bg-slate-700 hover:bg-slate-600 text-slate-200 rounded text-[10px] font-medium flex items-center gap-1 cursor-pointer"
                       title="Refresh parameter list from Test Master (keeps entered values)"
                     >
                       <RefreshCw className="w-3 h-3" />
-                      {layout?.locked ? "Verified · locked" : "Sync Params"}
+                      {locked ? "Verified · locked" : "Sync Params"}
                     </button>
                     <button
                       type="button"
@@ -2275,7 +2292,7 @@ export default function ReportEntryView({
                     </div>
                   </>}
                 </div>}
-                <fieldset disabled={layout?.locked} className="min-w-0">
+                <fieldset disabled={locked} className="min-w-0">
                 {isCbcCompact && !tableView ? renderCbcGrid() : isUrineCompact ? renderUrineGrid() : (
                 <table className="w-full text-left border-collapse text-xs">
                   <thead>
@@ -2326,7 +2343,7 @@ export default function ReportEntryView({
                         }
                         const entries = Object.entries(map);
                         if (entries.length === 0) {
-                          handleValueChange(tIdx, rIdx, 'NORMOCYTIC, NORMOCHROMIC');
+                          handleValueChange(tIdx, rIdx, '');
                           return;
                         }
                         const composed = entries
@@ -2336,17 +2353,17 @@ export default function ReportEntryView({
                       };
 
                       // Parse current Malaria Parasites dropdown + grade
-                      const curMpRaw = (r.result_value || 'M.P. NOT DETECTED').trim();
+                      const curMpRaw = (r.result_value || '').trim();
                       const curMpUpper = curMpRaw.toUpperCase();
                       const curMpSpecies =
-                        MALARIA_OPTIONS.find(opt => curMpUpper.startsWith(opt)) || 'M.P. NOT DETECTED';
+                        MALARIA_OPTIONS.find(opt => curMpUpper.startsWith(opt)) || '';
                       const curMpGrade =
-                        MALARIA_GRADE_OPTIONS.slice(1).find(g => curMpUpper.endsWith(g)) || '';
+                        MALARIA_GRADE_OPTIONS.slice(1).reverse().find(g => curMpUpper.endsWith(g)) || '';
                       const isMpNegative = curMpSpecies.includes('NOT DETECTED');
 
                       const updateMalaria = (species, grade) => {
                         if (!species || species.includes('NOT DETECTED')) {
-                          handleValueChange(tIdx, rIdx, species || 'M.P. NOT DETECTED');
+                          handleValueChange(tIdx, rIdx, species || '');
                           return;
                         }
                         const gStr = grade ? ` ${grade}` : '';
@@ -2380,6 +2397,7 @@ export default function ReportEntryView({
                           )}
                           <tr key={r.id} data-param-id={r.parameter_id || ''} className="hover:bg-slate-50/70">
                             <td className="py-1.5 px-3 font-medium text-slate-800 align-top">{r.parameter_name}
+                              <Previous row={r} test={t} history={history}/>
                               {/^total lipids?$/i.test(r.parameter_name.trim()) && !/direct|measured/i.test(r.method || '') &&
                                 <small className="block text-sky-800">Estimate · 2.27 × TC + TG + 62.3 (mg/dL)</small>}
                             </td>
@@ -2597,7 +2615,7 @@ export default function ReportEntryView({
                 <div className="p-2 bg-slate-50 border-t border-slate-100">
                   <input
                     type="text"
-                    disabled={layout?.locked}
+                    disabled={locked}
                       value={t.interpretation || ''}
                     onChange={e => {
                       const val = e.target.value;

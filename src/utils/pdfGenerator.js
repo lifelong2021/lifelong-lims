@@ -404,7 +404,7 @@ function drawTopPatientHeader(doc, reg, startY, barcodeUrl, maxWidth = 150, sett
 
   const fullPatientName = `${reg.title || ''} ${reg.patient_name || ''}`.trim() || '-';
   const maxNameWidth = divX - 16.5;
-  let nameFontSize = 10.2;
+  let nameFontSize = Math.min(12,Math.max(8,Number(cc.patient_pt)||10.2));
   doc.setFont('CenturyGothic', cc.print_patient_name_bold === false ? 'normal' : 'bold');
   doc.setFontSize(nameFontSize);
   while (nameFontSize > 7.6 && doc.getTextWidth(fullPatientName) > maxNameWidth) {
@@ -771,6 +771,9 @@ function estimateTestSectionHeight(doc, rows, { isCbcTest, hasHistograms, interp
 export function generateLabReportPdf(reg, settings, style = 'letterhead', outputMode = 'download', pdfOptions = {}) {
   const cc = settings?.control_center_config || {};
   const sampleStyle = cc.sample_report_style !== false;
+  const size=(key,def,min=7,max=11)=>Math.min(max,Math.max(min,Number(cc[key])||def));
+  const gap=size('row_gap',1.65,1,3);
+  const methodSize=size('method_pt',7.4,6.5,8);
   const bodyFontSize = Math.min(10.5, Math.max(7.5, Number(cc.report_font_size) || 8.9));
   const {
     layoutMode = cc.default_report_layout || 'merge', // 'merge' (pack tightly) | 'grouped' (major panels on single page, same-dept tests share page)
@@ -886,7 +889,7 @@ export function generateLabReportPdf(reg, settings, style = 'letterhead', output
       if (m && !visibleMethods.includes(m)) visibleMethods.push(m);
     }
     const singleTestMethod = !isUrineTest && visibleMethods.length === 1 ? visibleMethods[0] : '';
-    const useInlineMethod = !isUrineTest && visibleMethods.length > 1;
+    const useInlineMethod = cc.show_methods!==false && !isUrineTest && visibleMethods.length > 1;
     const rows = [];
     let lastSection = '';
     let pendingSection = '';
@@ -1020,7 +1023,7 @@ export function generateLabReportPdf(reg, settings, style = 'letterhead', output
     if (!isUrineTest && cc.print_department_sample_header !== false) {
       metaParts.push(`${sampleStyle ? "Specimen" : "Sample"}: ${headerMeta.sample}`);
     }
-    if (singleTestMethod) {
+    if (cc.show_methods!==false && singleTestMethod) {
       metaParts.push(`Method: ${singleTestMethod}`);
     }
     const subtitleText = metaParts.join(sampleStyle ? ', ' : '  •  ');
@@ -1056,7 +1059,7 @@ export function generateLabReportPdf(reg, settings, style = 'letterhead', output
 
     // Centered Test Title + Specimen/Method Subtitle (clean premium layout)
     doc.setFont(faces.heading || 'CenturyGothic', 'bold');
-    doc.setFontSize(bodyFontSize + 2);
+    doc.setFontSize(size('heading_pt',bodyFontSize+2,9,13));
     doc.setTextColor(0, 0, 0);
     doc.text(headerMeta.title, 103, cursorY + 3.7, { align: 'center' });
     if (isUrineTest) {
@@ -1096,7 +1099,7 @@ export function generateLabReportPdf(reg, settings, style = 'letterhead', output
         font: faces.body || 'CenturyGothic',
         fontSize: bodyFontSize,
         fillColor: false,
-        cellPadding: { top: 1.65, bottom: 1.65, left: 1.6, right: 1.6 },
+        cellPadding: { top: gap, bottom: gap, left: 1.6, right: 1.6 },
         textColor: [0, 0, 0],
         lineWidth: 0
       },
@@ -1125,6 +1128,8 @@ export function generateLabReportPdf(reg, settings, style = 'letterhead', output
           return;
         }
 
+        const sizes=[size('parameter_pt',bodyFontSize-.5),size('result_pt',bodyFontSize,7.5,12),size('unit_pt',bodyFontSize),size('interval_pt',bodyFontSize)];
+        data.cell.styles.fontSize=sizes[data.column.index]||bodyFontSize;
         if (data.column.index === 0) {
           if (rowMeta.printParamBold) {
             data.cell.styles.fontStyle = 'bold';
@@ -1135,9 +1140,9 @@ export function generateLabReportPdf(reg, settings, style = 'letterhead', output
               ? { top: 0.95, bottom: 3.1, left: 1.6, right: 1.6 }
               : { top: 1.4, bottom: 4.1, left: 1.6, right: 1.6 };
             doc.setFont('CenturyGothic', 'normal');
-            doc.setFontSize(7.4);
+            doc.setFontSize(methodSize);
             rowMeta.methodLines = doc.splitTextToSize(rowMeta.methodText, 62.8);
-            data.cell.styles.cellPadding.bottom += (rowMeta.methodLines.length - 1) * 3.1;
+            data.cell.styles.cellPadding.bottom += (rowMeta.methodLines.length - 1) * 3.4;
           } else if (isCbcTest) {
             data.cell.styles.cellPadding = { top: 1.0, bottom: 1.0, left: 1.6, right: 1.6 };
           }
@@ -1148,12 +1153,12 @@ export function generateLabReportPdf(reg, settings, style = 'letterhead', output
         if (data.column.index === 1) {
           data.cell.styles.cellPadding = isCbcTest
             ? { top: 1.0, bottom: 1.0, left: 5.5, right: 1.6 }
-            : { top: 1.65, bottom: 1.65, left: 5.5, right: 1.6 };
+            : { top: gap, bottom: gap, left: 5.5, right: 1.6 };
           const abnormalBold = cc.abnormality_style !== 'NORMAL';
           if ((rowMeta.isAbnormal && abnormalBold) || rowMeta.printResultBold) {
             data.cell.styles.fontStyle = 'bold';
             if (sampleStyle && data.cell.styles.font === faces.body) data.cell.styles.font = faces.heading;
-            data.cell.styles.fontSize = bodyFontSize;
+            data.cell.styles.fontSize = sizes[1];
             data.cell.styles.textColor = [0, 0, 0];
           } else {
             data.cell.styles.fontStyle = 'normal';
@@ -1197,11 +1202,11 @@ export function generateLabReportPdf(reg, settings, style = 'letterhead', output
 
         if (data.column.index === 0 && rowMeta.methodText) {
           doc.setFont('CenturyGothic', 'normal');
-          doc.setFontSize(7.4);
+          doc.setFontSize(methodSize);
           doc.setTextColor(35, 45, 60);
           const mX = data.cell.x + 1.6;
           const lines = rowMeta.methodLines || [rowMeta.methodText];
-          const mY = data.cell.y + data.cell.height - 0.65 - (lines.length - 1) * 3.1;
+          const mY = data.cell.y + data.cell.height - 0.65 - (lines.length - 1) * 3.4;
           doc.text(lines, mX, mY);
         }
 

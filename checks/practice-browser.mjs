@@ -28,10 +28,17 @@ try {
   await id('signin-submit-btn').click();
   await id('dashboard-search-input').waitFor();
   console.log('Dashboard ready');
+  await id('operations-open').click();
+  await id('desk-Inventory').click();
+  await page.getByText('Stock on hand',{exact:true}).waitFor();
+  await page.keyboard.press('Escape');
+  await id('dashboard-search-input').waitFor();
   await id('menu-trigger-utility').click();
   await id('menu-dropdown-utility').getByText(/Control Center/).first().click();
   await id('cc-password-input').fill(password);
   await id('cc-unlock-btn').click();
+  await id('cc-tab-fonts').click();
+  await page.getByText('Report typography',{exact:true}).waitFor();
   await id('cc-tab-workspace').click();
   await page.getByLabel('Table spacing').selectOption('compact');
   await page.getByLabel('Draft autosave delay').selectOption('400');

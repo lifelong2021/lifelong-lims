@@ -1,3 +1,4 @@
+import Operations from './components/Operations.jsx';
 import React, { useState, useEffect, useCallback } from 'react';
 import { apiFetch, todayISO } from './utils/api.js';
 import TopMenuBar from './components/TopMenuBar.jsx';
@@ -18,7 +19,7 @@ const SESSION_KEY = 'lims_auth_session_v1';
 
 export default function App() {
   const [activeView, setActiveView] = useState('dashboard');
-  const [showRightPanel, setShowRightPanel] = useState(true);
+  const [showRightPanel, setShowRightPanel] = useState(()=>localStorage.getItem('desk.shortcuts')==='yes');
 
   const [settings, setSettings] = useState(null);
   const [dashboardStats, setDashboardStats] = useState(null);
@@ -332,6 +333,8 @@ export default function App() {
       if (e.key === 'F8' && activeView === 'report-entry') {
         return;
       }
+      if(!currentUser||controlCenterOpen||printModal||dueModalRegId||whatsappModal||analyzerModalOpen||document.querySelector('[data-modal=true]'))return;
+      if(e.ctrlKey && e.key.toLowerCase()==='n' && activeView==='dashboard'){e.preventDefault();handleNavigate('new-reg');return}
       const map = {
         F1: () => handleNavigate('new-reg'),
         F2: () => handleNavigate('report-entry'),
@@ -346,6 +349,16 @@ export default function App() {
         F11: () => handleNavigate('income-expense'),
         F12: () => handleNavigate('settings')
       };
+      if(settings?.control_center_config?.desk_shortcuts!==false){
+        map.F3=handleLocatePatient;
+        map.F5=()=>refreshAll();
+        map.F7=()=>handleOpenPrintForLatest('barcode');
+        map.F10=handleOpenWhatsAppForLatest;
+        map.F12=()=>setControlCenterOpen(true);
+        delete map.F11;
+        if(activeView==='report-entry')map.F9=()=>document.getElementById('verify-visit')?.click();
+        if(e.ctrlKey&&e.key.toLowerCase()==='p'&&activeView==='report-entry'){e.preventDefault();handleOpenPrintForLatest('plain');return}
+      }
       if (map[e.key]) {
         e.preventDefault();
         map[e.key]();
@@ -353,7 +366,7 @@ export default function App() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [activeView, confirmAction, controlCenterOpen, deletePickerOpen, whatsappModal, printModal, dueModalRegId, analyzerModalOpen, handleNavigate, handleOpenPrintForLatest]);
+  }, [activeView,currentUser,settings,handleOpenPrintForLatest,handleOpenWhatsAppForLatest,handleNavigate, confirmAction, controlCenterOpen, deletePickerOpen, whatsappModal, printModal, dueModalRegId, analyzerModalOpen, handleNavigate, handleOpenPrintForLatest]);
 
   const handleQuickBarcodeLookup = async (code) => {
     try {
@@ -384,6 +397,7 @@ export default function App() {
     setSelectedEditRegId(savedReg.id);
     setSelectedReportRegId(savedReg.id);
     showToast(`Saved ${savedReg.lab_no} (${savedReg.patient_name})`);
+    if(postAction==='entry'){setActiveView('report-entry');return}
     if (postAction === 'bill') {
       setPrintModal({ regId: savedReg.id, mode: 'bill' });
       setActiveView('dashboard');
@@ -457,7 +471,7 @@ export default function App() {
           showToast('All laboratory records refreshed!');
         }}
         showRightPanel={showRightPanel}
-        onToggleRightPanel={() => setShowRightPanel(v => !v)}
+        onToggleRightPanel={() => setShowRightPanel(v => {localStorage.setItem('desk.shortcuts',v?'no':'yes');return !v})}
         onOpenPrintForLatest={handleOpenPrintForLatest}
         onOpenWhatsAppForLatest={handleOpenWhatsAppForLatest}
         analyzerStatus={analyzerStatus}
@@ -475,10 +489,15 @@ export default function App() {
       {/* Main Content + Right Side Shortcuts Control Centre */}
       <div className="flex-1 flex overflow-hidden">
         <main className="flex-1 overflow-y-auto">
+          {activeView==='operations' && <Operations user={currentUser} registrations={registrations} onRefresh={refreshAll}/>}
           {isDashboardView && (
             <DashboardView
               key={activeView}
               stats={dashboardStats}
+              onDesk={()=>handleNavigate('operations')}
+              onSettings={()=>setControlCenterOpen(true)}
+              refresh={refreshAll}
+              cc={settings?.control_center_config||{}}
               registrations={registrations}
               initialFilter={dashboardFilter}
               searchFocusTick={dashboardSearchTick}

@@ -1,3 +1,4 @@
+import {operations} from './operations.js';
 import { practicePanels } from './practicePanels.js';
 import { importMasters } from './practiceMasters.js';
 import { randomBytes } from 'node:crypto';
@@ -39,9 +40,16 @@ if (practice) {
   const pin = randomBytes(6).toString('hex');
   const account = db.prepare("SELECT id, username FROM staff_users WHERE role='ADMIN' AND is_active=1 ORDER BY id LIMIT 1").get();
   if (!account) throw new Error('No practice administrator available.');
+  db.exec('CREATE TABLE IF NOT EXISTS desktop_preferences(key TEXT PRIMARY KEY,value TEXT)');
+  const permanent=db.prepare("SELECT value FROM desktop_preferences WHERE key='persistent_user'").get()?.value===String(account.id);
+  if(permanent){
+    db.exec("UPDATE lab_settings SET hl7_enabled=0, signatory_signature_data='' WHERE id=1");
+    console.log('Practice mode. Use your saved administrator password.');
+  }else{
   db.prepare('UPDATE staff_users SET password_hash=? WHERE id=?').run(hashSecret(pin), account.id);
   db.prepare("UPDATE lab_settings SET hl7_enabled=0, signatory_signature_data='', control_center_password_hash=? WHERE id=1").run(hashSecret(pin));
   if (process.env.LIMS_SMOKE !== '1') console.log('Practice only. Login:', account.username, ' / session password and Control Centre:', pin);
+  }
 }
 
 // Ensure URINE R&M parameters stay blank (no pre-filled defaults)
@@ -94,6 +102,7 @@ else {
   app.get('/api/practice', (_req,res) => res.json({ practice: true }));
 }
 app.use(express.json({ limit: '25mb' }));
+operations(app,db,resolveActor,practice,verifySecret,hashSecret);
 if (practice) app.post('/api/practice/masters', (req,res) => {
   const actor = resolveActor(req);
   const {kind, rows, password} = req.body || {};
@@ -470,6 +479,7 @@ app.get('/api/dashboard', (req, res) => {
   const regStats = db.prepare(`
     SELECT
       COUNT(*) as total_patients,
+      SUM(CASE WHEN coalesce(report_sent_at,'')<>'' OR (SELECT action FROM desk_log WHERE kind='Dispatch' AND item=CAST(registrations.id AS TEXT) ORDER BY id DESC LIMIT 1)='Dispatched' THEN 1 ELSE 0 END) AS dispatched,
       COALESCE(SUM(gross_total), 0) as gross_billed,
       COALESCE(SUM(discount_amount), 0) as total_discount,
       COALESCE(SUM(net_amount), 0) as net_billed,
@@ -898,6 +908,7 @@ app.get('/api/registrations', (req, res) => {
   const whereClause = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
   const rows = db.prepare(`
     SELECT r.*,
+      (SELECT action FROM desk_log dl WHERE dl.kind='Dispatch' AND dl.item=CAST(r.id AS TEXT) ORDER BY dl.id DESC LIMIT 1) AS dispatch_state,
       COALESCE(
         NULLIF((SELECT GROUP_CONCAT(rbi.test_code, ', ') FROM registration_bill_items rbi WHERE rbi.registration_id = r.id), ''),
         GROUP_CONCAT(rt.test_code, ', ')
@@ -911,7 +922,6 @@ app.get('/api/registrations', (req, res) => {
     ${whereClause}
     GROUP BY r.id
     ORDER BY r.id DESC
-    LIMIT 200
   `).all(...params);
   res.json(rows);
 });
@@ -1432,7 +1442,7 @@ app.put('/api/registrations/:id/reports', (req, res) => {
     const savedTest = db.prepare('SELECT * FROM registration_tests WHERE id=? AND registration_id=?');
     for (const t of tests) {
       const current = savedTest.get(t.id,regId);
-      if (!current || (/^CBC$/i.test(current.test_code) && cbcLocked(current,reg))) continue;
+      if (!current || cbcLocked(current,reg)) continue;
       let hasAnyValue = false;
       for (const r of (t.results || [])) {
         const val = r.result_value ?? '';
@@ -1447,6 +1457,12 @@ app.put('/api/registrations/:id/reports', (req, res) => {
         updateRR.run(String(val), flag, refRange, r.id, t.id);
       }
 
+      if ((verify_all || t.verify) && !hasAnyValue && db.prepare("SELECT 1 FROM report_results rr LEFT JOIN test_parameters p ON p.id=rr.parameter_id WHERE rr.registration_test_id=? AND coalesce(p.hide_from_print,0)=0 LIMIT 1").get(t.id))
+        throw Error('Blank report. Enter a result before verifying '+current.test_name+'.');
+      if(verify_all||t.verify){
+        const sample=db.prepare("SELECT action FROM desk_log WHERE kind='Sample' AND item=? ORDER BY id DESC LIMIT 1").get(String(t.id));
+        if(['Rejected','Recollection requested'].includes(sample?.action))throw Error('Resolve the rejected sample for '+current.test_name+' before verification.');
+      }
       const status = verify_all || t.verify
         ? 'VERIFIED'
         : hasAnyValue
@@ -1502,37 +1518,22 @@ app.post('/api/registration-tests/:id/sync-params', (req, res) => {
   db.exec('BEGIN');
   try {
     const existing = db.prepare('SELECT * FROM report_results WHERE registration_test_id = ?').all(rt.id);
-    if (/^CBC$/i.test(rt.test_code)) {
-      const patient = db.prepare('SELECT * FROM registrations WHERE id=?').get(rt.registration_id);
-      const layout = cbcLayout(rt,existing,patient);
-      if (layout.locked) throw new Error('Verified CBC is preserved. Open a new visit for new findings.');
-      const insert = db.prepare(`INSERT INTO report_results
-        (registration_test_id,parameter_id,section_name,parameter_name,sort_order,result_value,unit,ref_range,flag,method)
-        VALUES (?,?,?,?,?,'',?,?,'',?)`);
-      for (const p of layout.missing) insert.run(rt.id,p.parameter_id,p.section_name,p.parameter_name,p.sort_order,p.unit,p.ref_range,p.method);
-      const update = db.prepare("UPDATE report_results SET section_name=? WHERE id=? AND COALESCE(section_name,'')=''");
-      for (const row of existing) if (layout.sections[row.id]) update.run(layout.sections[row.id],row.id);
-      db.exec('COMMIT');
-      return res.json(hydrateRegistration(patient));
+    const patient = db.prepare('SELECT * FROM registrations WHERE id=?').get(rt.registration_id);
+    const layout = cbcLayout(rt,existing,patient);
+    if (layout.locked) throw new Error('Verified results are locked. Create an amendment before changing them.');
+    const insert = db.prepare(`INSERT INTO report_results
+      (registration_test_id,parameter_id,section_name,parameter_name,sort_order,result_value,unit,ref_range,flag,method)
+      VALUES (?,?,?,?,?,'',?,?,'',?)`);
+    for (const p of layout.missing) insert.run(rt.id,p.parameter_id,p.section_name,p.parameter_name,p.sort_order,p.unit,p.ref_range,p.method);
+    const update=db.prepare('UPDATE report_results SET sort_order=?,section_name=?,parameter_name=?,unit=?,method=?,ref_range=? WHERE id=?');
+    const source=db.prepare('SELECT * FROM test_parameters WHERE id=? AND test_id=?');
+    for(const r of existing){
+      const p=source.get(r.parameter_id,rt.test_id);
+      if(!p||String(r.result_value??'').trim())continue;
+      update.run(p.sort_order,p.section_name||'',p.name,p.unit||'',p.method||'',computeRefRangeText(p,patient.gender,patient.age,patient.age_unit),r.id);
     }
-    const oldMap = new Map(
-      existing.filter(e => String(e.result_value || '').trim()).map(e => [e.parameter_name.toLowerCase(), e.result_value])
-    );
-    db.prepare('DELETE FROM report_results WHERE registration_test_id = ?').run(rt.id);
-    const params = db.prepare('SELECT * FROM test_parameters WHERE test_id = ? ORDER BY sort_order ASC, id ASC').all(rt.test_id);
-    const insRR = db.prepare(`
-      INSERT INTO report_results (
-        registration_test_id, parameter_id, section_name, parameter_name, sort_order, result_value, unit, ref_range, flag, method
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `);
-    params.forEach((p, idx) => {
-      const val = oldMap.get(p.name.toLowerCase()) || defaultParamValue(p, rt);
-      const refRange = computeRefRangeText(p, rt.gender, rt.age, rt.age_unit);
-      const flag = val ? evaluateFlag(val, p, rt.gender, rt.age, rt.age_unit) : '';
-      insRR.run(rt.id, p.id, p.section_name || '', p.name, p.sort_order || idx + 1, val, p.unit || '', refRange, flag, p.method || '');
-    });
     db.exec('COMMIT');
-    res.json(hydrateRegistration(db.prepare('SELECT * FROM registrations WHERE id = ?').get(rt.registration_id)));
+    res.json(hydrateRegistration(patient));
   } catch (err) {
     db.exec('ROLLBACK');
     res.status(400).json({ error: err.message });

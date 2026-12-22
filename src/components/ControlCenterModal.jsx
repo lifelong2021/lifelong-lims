@@ -1,3 +1,4 @@
+import {DesktopSettings,FontSettings} from './DesktopSettings.jsx';
 import React, { useState, useEffect } from 'react';
 import {
   Sliders, Lock, Unlock, Save, RotateCcw, Download, X, ShieldAlert, CheckCircle2, Cpu, Upload, Trash2
@@ -6,7 +7,7 @@ import { apiFetch } from '../utils/api.js';
 import { processSignatureImageToTransparentPng } from '../utils/signatureProcessor.js';
 
 const DEFAULT_CFG = {
-  ui_density:'standard', high_contrast:false, draft_delay:700, cbc_table:false,
+  desk_shortcuts:true,auto_lab_id:true,show_methods:true,ui_density:'standard', high_contrast:false, draft_delay:700, cbc_table:false,
   default_payment_mode: 'Cash',
   allow_rate_editing: true,
   password_for_discount: '',
@@ -47,6 +48,7 @@ export default function ControlCenterModal({
 }) {
   const hasAccess = currentUser?.role === 'ADMIN' || Boolean(currentUser?.permissions?.can_control_center);
 
+  const [find,setFind]=useState('');
   const [tab, setTab] = useState('registration');
   const [cfg, setCfg] = useState(() => ({ ...DEFAULT_CFG, ...(settings?.control_center_config || {}) }));
   const [sig1, setSig1] = useState(settings?.pathologist_name || '');
@@ -176,15 +178,17 @@ export default function ControlCenterModal({
     { id: 'registration', label: 'Registration', color: 'text-rose-700' },
     { id: 'report-entry', label: 'Report Entry', color: 'text-sky-700' },
     { id: 'report-print', label: 'Report Print', color: 'text-emerald-700' },
-    { id: 'report-print-2', label: 'Report Print-2', color: 'text-amber-700' },
+    { id: 'report-print-2', label: 'Print rules', color: 'text-amber-700' },
     { id: 'page-setup', label: 'Page Setup', color: 'text-purple-700' },
     { id: 'workspace', label:'Workspace', color:'text-teal-700' },
+    {id:'fonts',label:'PDF typography'},
+    {id:'storage',label:'Backups & login'},
     { id: 'general', label: 'General', color: 'text-pink-700' }
   ];
 
   return (
     <div data-modal="true" className="fixed inset-0 bg-slate-900/70 z-50 flex items-center justify-center p-3 select-none">
-      <div className="bg-white rounded-xl shadow-2xl border border-slate-300 w-full max-w-5xl max-h-[92vh] flex flex-col overflow-hidden">
+      <div className="bg-white rounded-xl shadow-2xl border border-slate-300 w-full max-w-6xl h-[92vh] flex flex-col overflow-hidden">
         {/* Title Bar */}
         <div className="px-4 py-2.5 bg-slate-900 text-white flex items-center justify-between shrink-0">
           <div className="flex items-center gap-2">
@@ -220,25 +224,10 @@ export default function ControlCenterModal({
           </div>
         ) : (
           <>
-            {/* 6 Control Center Tabs */}
-            <div className="bg-slate-100 border-b border-slate-200 px-3 pt-2 flex items-center gap-1 overflow-x-auto shrink-0">
-              {tabs.map(t => (
-                <button
-                  key={t.id}
-                  type="button"
-                  data-testid={`cc-tab-${t.id}`}
-                  onClick={() => setTab(t.id)}
-                  className={`px-3.5 py-2 text-xs font-bold rounded-t-lg border-t border-l border-r transition cursor-pointer whitespace-nowrap ${
-                    tab === t.id
-                      ? `bg-white border-slate-300 ${t.color} shadow-2xs`
-                      : 'bg-slate-200/70 border-transparent text-slate-600 hover:bg-slate-200'
-                  }`}
-                >
-                  {t.label}
-                </button>
-              ))}
-            </div>
-
+            <div className="desk-layout cc-layout">
+             <aside><h3>Preferences</h3><input className="w-full" placeholder="Search settings" value={find} onChange={e=>setFind(e.target.value)}/>
+             {tabs.filter(t=>(t.label+' '+({registration:'patient billing rate discount lab id',workspace:'contrast spacing autosave shortcuts cbc',fonts:'size method result unit spacing',storage:'database password',general:'security session signature', 'report-entry':'indices high low draft formula','page-setup':'margin letterhead signature','report-print':'indicator arrow flags method abnormal'}[t.id]||'')).toLowerCase().includes(find.trim().toLowerCase())).map(t=>
+                <button key={t.id} type="button" data-testid={'cc-tab-'+t.id} onClick={()=>setTab(t.id)} className={tab===t.id?'active':''}>{t.label}</button>)}</aside>
             {/* Tab Content Body */}
             <div className="flex-1 overflow-y-auto p-4 bg-slate-50/60 space-y-3">
               {error && (
@@ -253,6 +242,11 @@ export default function ControlCenterModal({
                 </div>
               )}
 
+              {tab==='fonts'&&<FontSettings cfg={cfg} setField={setField} unlocked={unlocked}/>}
+              {tab==='storage'&&<DesktopSettings unlocked={unlocked} practice={settings?.practice}/>}
+              {tab==='registration'&&<CheckItem k="auto_lab_id" label="Suggest the next lab ID and barcode" sub="Both can be edited before saving."/>}
+              {tab==='report-print'&&<CheckItem k="show_methods" label="Show methods on reports"/>}
+              {tab==='workspace'&&<CheckItem k="desk_shortcuts" label="Desktop shortcuts" sub="F3 search · F5 refresh · F6 print menu · F7 barcode · F8 parameter settings in results · F9 review verification · F10 WhatsApp · F12 Control Centre. Turn off for legacy keys."/>}
               {tab === 'registration' && (
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5 text-xs">
                   <CheckItem k="allow_rate_editing" label="1. Entry Charges Editing" sub="Allow editing test price at Registration" />
@@ -611,6 +605,7 @@ export default function ControlCenterModal({
               )}
             </div>
 
+            </div>
             {/* Bottom Control Center Password & Save Footer Bar */}
             <div className="px-4 py-2.5 bg-slate-100 border-t border-slate-300 flex flex-wrap items-center justify-between gap-3 shrink-0">
               <div className="flex items-center gap-2">
