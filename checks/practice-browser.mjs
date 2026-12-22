@@ -16,7 +16,7 @@ const thyroidId=db.prepare("INSERT INTO tests(code,name,department,sample_type,p
 db.prepare("INSERT INTO test_parameters(test_id,name,input_type,unit,help_notes) VALUES(?,'TSH (Thyroid Stimulating Hormone)','number','mIU/L','Practice entry')").run(thyroidId);
 let browser;
 try {
-  browser=await chromium.launch({channel:'chrome',headless:true});
+  browser=await chromium.launch({channel:'chrome',headless:true,args:['--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream']});
   const page=await browser.newPage({viewport:{width:1600,height:960}});
   const errors=[];
   page.on('pageerror',err=>{errors.push(err.message); console.error(err.message);});
@@ -76,11 +76,20 @@ try {
     await id('menu-trigger-utility').click();
     await id('menu-dropdown-utility').getByText(label,{exact:true}).click();
     const modal=page.getByRole('dialog',{name:label});await modal.waitFor();
+    if(label==='Scan / attach documents'){
+      await modal.getByText('Scan with camera',{exact:true}).click();
+      await modal.getByText('Capture page',{exact:true}).click();
+      await modal.getByAltText('Review scanned page').waitFor();
+    }
     await modal.getByRole('button',{name:'Close',exact:true}).click();
   }
   await id('menu-trigger-reports').click();
   await id('menu-dropdown-reports').getByText('Revenue report',{exact:true}).click();
   await page.getByRole('heading',{name:'Report centre'}).waitFor();
+  await page.locator('.ll-form select').first().selectOption({label:'Reference range audit'});
+  await page.getByText(/active numeric fields/).waitFor();
+  await page.locator('.ll-form select').first().selectOption({label:'Comparative chart'});
+  await page.getByText('Verified visit',{exact:false}).first().waitFor();
   await page.keyboard.press('Escape');
   await id('dashboard-search-input').waitFor();
   const old = db.prepare("SELECT * FROM registration_tests WHERE test_code='CBC' AND result_status='VERIFIED' LIMIT 1").get();

@@ -69,6 +69,18 @@ function Capture({onImage}){
 }
 function Tool({name,rows,settings,close}){
  const [q,search]=useState(''),[id,pick]=useState(''),[data,update]=useState({day:todayISO(),month:todayISO().slice(0,7),kind:'Prescription'}),[files,list]=useState([]),[file,choose]=useState(null),[busy,wait]=useState(false),[filter,find]=useState('');
+ const [preview,showPreview]=useState('');
+ useEffect(()=>{if(!file?.type?.startsWith('image/')){showPreview('');return}
+  const url=URL.createObjectURL(file);showPreview(url);return ()=>URL.revokeObjectURL(url)
+ },[file]);
+ const directScan=async()=>{
+  if(!visit||!confirm('Scan one page for '+visit.lab_no+' · '+visit.patient_name+'? Review before attaching.'))return;
+  wait(true);choose(null);upload.current.value='';
+  try{
+   const {image}=await apiFetch('/desk/scan',{method:'POST',body:{confirm:true}});
+   choose(new File([Uint8Array.from(atob(image),c=>c.charCodeAt(0))],'Scanner-'+Date.now()+'.jpg',{type:'image/jpeg'}));
+  }catch(e){alert(e.message)}finally{wait(false)}
+ };
  const ref=useRef(null),upload=useRef(null),visit=rows.find(r=>String(r.id)===id);
  const matches=rows.filter(r=>[r.patient_name,r.lab_no,r.barcode,r.phone].join(' ').toLowerCase().includes(q.trim().toLowerCase()));
  const [docs,camp,card,experience,salary]=utilities.map(v=>v===name);
@@ -101,9 +113,11 @@ function Tool({name,rows,settings,close}){
  {(docs||camp||card)&&<fieldset className="ll-form" disabled={busy}><label>Search visit<input value={q} placeholder="Lab ID, barcode, mobile or name" onChange={e=>{search(e.target.value);pick('');if(docs){choose(null);upload.current.value=''};update({...data,checked:false,group:''})}} onKeyDown={e=>{if(e.key==='Enter'&&matches.length===1)pick(String(matches[0].id))}}/></label>
  <label>Confirm patient<select value={id} onChange={e=>{pick(e.target.value);if(docs){choose(null);upload.current.value=''};update({...data,checked:false,group:''})}}><option value="">Select visit</option>{matches.map(r=><option key={r.id} value={r.id}>{r.lab_no} · {r.patient_name} · {r.reg_date}</option>)}</select></label></fieldset>}
  {docs&&<><div className="ll-form"><label>File type<select value={data.kind} onChange={e=>update({...data,kind:e.target.value})}>{['Prescription','Report','Document'].map(k=><option key={k}>{k}</option>)}</select></label>{field('title','Description')}</div>
- <p>Scan to PDF or image using Windows Scan, then attach the file here. Up to 10 MB per file.</p>
- <Capture onImage={image=>{upload.current.value='';choose(image)}}/>
- <input ref={upload} type="file" accept=".pdf,.jpg,.jpeg,.png" onChange={e=>choose(e.target.files[0])}/>
+ <button className="primary" disabled={!visit||busy} onClick={directScan}>{busy?'Working…':'Scan from USB scanner'}</button>
+ <p>Place a page on the scanner or choose a PDF, JPG or PNG up to 10 MB. Review before attaching.</p>
+ {preview&&<img src={preview} className="max-h-72 object-contain" alt="Review scanned page"/>}
+ <fieldset disabled={busy} className="space-y-2"><Capture onImage={image=>{upload.current.value='';choose(image)}}/>
+ <input ref={upload} type="file" accept=".pdf,.jpg,.jpeg,.png" onChange={e=>choose(e.target.files[0])}/></fieldset>
  {file&&<p>Ready · {file.name} · {Math.ceil(file.size/1024)} KB</p>}
  <button className="primary" disabled={busy||!visit||!file} onClick={save}>Attach to visit</button>
  {files.map(f=><button key={f.id} onClick={()=>download(f)}>Download · {f.kind} · {f.title} · {f.created}</button>)}</>}

@@ -1,7 +1,9 @@
+import {audit} from '../utils/reportAudit.js';
+import {Layout,Trend,Breakdown} from './ReportDetails.jsx';
 import React,{useState,useEffect} from 'react';
 import {apiFetch,todayISO} from '../utils/api.js';
 import {Grid} from './UtilityTools.jsx';
-export const reportNames=['Tests report','Positive results · HIV / MP / HBsAg','Invoices','Yearly referrals','Diabetic ID list','Visit report','Dispatch report','Worksheet','Plate register','Comparative chart','Antibiogram register','Revenue report','Registration ledger','Critical value calls','Datasheet · SPSR','Reports to Excel'];
+export const reportNames=['Tests report','Positive results · HIV / MP / HBsAg','Invoices','Yearly referrals','Diabetic ID list','Visit report','Dispatch report','Worksheet','Plate register','Comparative chart','Antibiogram register','Revenue report','Registration ledger','Critical value calls','Datasheet · SPSR','Reports to Excel','Reference range audit'];
 export default function ReportCentre({rows,initial,admin}){
  const [type,set]=useState(initial),[from,start]=useState(todayISO().slice(0,4)+'-01-01'),[to,end]=useState(todayISO()),[q,search]=useState(''),[results,load]=useState(null),[logs,events]=useState([]),[err,error]=useState(''),[tick,refresh]=useState(0);
  const index=reportNames.indexOf(type);
@@ -9,7 +11,7 @@ export default function ReportCentre({rows,initial,admin}){
  useEffect(()=>{
   let live=true;error('');load(null);
   if(!admin||!from||!to||from>to)return;
-  const fetchRows=detail?apiFetch('/desk/results?from='+from+'&to='+to):Promise.resolve([]);
+  const fetchRows=index===16?apiFetch('/desk/range-audit').then(audit):detail?apiFetch('/desk/results?from='+from+'&to='+to):Promise.resolve([]);
   const fetchLogs=index===13?apiFetch('/desk'):Promise.resolve({});
   Promise.all([fetchRows,fetchLogs]).then(([r,d])=>{if(live){load(r);events(d.records||[])}}).catch(e=>live&&error(e.message));
   return ()=>{live=false}
@@ -34,12 +36,12 @@ export default function ReportCentre({rows,initial,admin}){
  }
  if(index===5){data=visits.map(r=>({Date:r.reg_date,Time:r.reg_time,Lab:r.lab_no,Patient:r.patient_name,Doctor:r.referred_by_name,Visit:r.visit_by,Channel:r.channel,Tests:r.test_codes}));tip='Visit history by registration date.'}
  if(index===6){data=visits.map(r=>({Day:r.reg_date,Lab:r.lab_no,Patient:r.patient_name,Destination:r.dispatch_to,Status:r.dispatch_state||'Awaiting dispatch',Sent:r.report_sent_at}));tip='Latest dispatch status by visit.'}
- if(index===8){data=tests.filter(r=>/\bplate\b/i.test(r.Test+' '+r.Parameter));tip='Recorded fields explicitly labelled Plate. No plate layout is inferred.'}
- if(index===9){data=tests.filter(r=>signed(r)&&r.Result&&match(r)).sort((a,b)=>a.Parameter.localeCompare(b.Parameter)||a.Day.localeCompare(b.Day));tip='Search a patient and parameter to compare verified values. Check identities and units across visits.';if(!q.trim())data=[]}
- if(index===10){data=tests.filter(r=>signed(r)&&/antibiogram|susceptibility|sensitivity|culture/i.test(r.Test+' '+r.Parameter));tip='Recorded verified entries only. No susceptibility interpretation or aggregate rates.'}
+ if(index===8||index===14)tip='Draft format. Confirm column mapping against the approved layout before use.';
+ if(index===9)tip='Select verified visits to graph numeric results in visit order.';
+ if(index===10){data=tests.filter(r=>signed(r)&&/antibiogram|susceptibility|sensitivity|culture/i.test(r.Test+' '+r.Parameter));tip='Summary of existing verified categorical records.'}
  if(index===13){data=logs.filter(r=>r.kind==='Critical call'&&r.created.slice(0,10)>=from&&r.created.slice(0,10)<=to).map(r=>({Date:r.created,Item:r.item,Action:r.action,Note:r.note,Staff:r.staff}));tip='Manually logged critical calls by call date.'}
- if(index===14)tip='General result datasheet. The lab-specific SPSR column specification is pending.';
+ if(index===16){data=tests;tip=tests.length+' active numeric fields · '+tests.filter(r=>r.Review.includes('No interval')).length+' without intervals. Setup checks only. Confirm with the laboratory SOP in F8. Date filters do not apply.'}
  return <div className="ll-panel"><div className="ll-actions"><h2>Report centre</h2><button onClick={()=>refresh(tick+1)}>Refresh</button></div>
- <div className="ll-form"><label>Report<select value={type} onChange={e=>set(e.target.value)}>{reportNames.map(t=><option key={t}>{t}</option>)}</select></label><label>Search rows<input value={q} onChange={e=>search(e.target.value)}/></label><label>From<input type="date" value={from} onChange={e=>start(e.target.value)}/></label><label>To<input type="date" value={to} onChange={e=>end(e.target.value)}/></label></div>
- <p>{tip}</p>{!from||!to||from>to?'Check the date range.':err||(!results?'Loading…':<Grid title={type+' · '+from+' to '+to} data={data.filter(match)}/>)}</div>
+ <div className="ll-form"><label>Report<select value={type} onChange={e=>{set(e.target.value);search("");load(null)}}>{reportNames.map(t=><option key={t}>{t}</option>)}</select></label><label>Search rows<input value={q} onChange={e=>search(e.target.value)}/></label><label>From<input type="date" value={from} onChange={e=>start(e.target.value)}/></label><label>To<input type="date" value={to} onChange={e=>end(e.target.value)}/></label></div>
+ <p>{tip}</p>{!from||!to||from>to?'Check the date range.':err||(!results?'Loading…':index===9?<Trend data={data.filter(match)} visits={visits}/>:index===10?<Breakdown data={data.filter(match)}/>:index===8||index===14?<Layout key={type} plate={index===8} data={data.filter(match)}/>:<Grid title={type+' · '+from+' to '+to} data={data.filter(match)}/>)}</div>
 }

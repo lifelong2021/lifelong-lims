@@ -1,8 +1,13 @@
+import {scan} from './scanner.js';
 import {validDate} from './labNumbers.js';
 export function records(app,db,actor){
  db.exec(`CREATE TABLE IF NOT EXISTS visit_files(id INTEGER PRIMARY KEY,visit INTEGER REFERENCES registrations(id) ON DELETE RESTRICT,kind TEXT,title TEXT,mime TEXT,body BLOB,staff TEXT,created TEXT DEFAULT(datetime('now','+05:30')));
  CREATE TABLE IF NOT EXISTS camp_visits(id INTEGER PRIMARY KEY,visit INTEGER REFERENCES registrations(id) ON DELETE RESTRICT,camp TEXT,site TEXT,day TEXT,notes TEXT,staff TEXT,UNIQUE(visit,camp,day));`);
  const admin=(req,res,next)=>{const a=actor(req);if(a?.role!=='ADMIN')return res.status(403).json({error:'Administrator access required.'});req.operator=a.username;res.set('Cache-Control','no-store');next()};
+ app.post('/api/desk/scan',admin,async(req,res)=>{
+  if(req.body?.confirm!==true||process.env.LIMS_SMOKE==='1')return res.status(400).json({error:'Physical scan disabled.'});
+  try{res.json({image:await scan()})}catch(e){res.status(503).json({error:e.message})}
+ });
  const visit=id=>db.prepare('select id from registrations where id=?').get(Number(id));
  app.get('/api/desk/files/:visit',admin,(req,res)=>res.json(db.prepare('select id,kind,title,mime,staff,created,length(body) bytes from visit_files where visit=? order by id desc').all(req.params.visit)));
  app.get('/api/desk/file/:id',admin,(req,res)=>{
@@ -27,6 +32,7 @@ export function records(app,db,actor){
   if(!result.changes)return res.status(409).json({error:'Already registered for this camp.'});
   res.json({ok:true});
  });
+ app.get('/api/desk/range-audit',admin,(_req,res)=>res.json(db.prepare("select p.*, t.name test_name,t.code test_code from test_parameters p join tests t on p.test_id=t.id where t.is_active=1 and p.input_type='number' order by t.name,p.sort_order").all()));
  app.get('/api/desk/results',admin,(req,res)=>{
    const {from,to,id}=req.query;
    if(!validDate(from)||!validDate(to)||from>to)return res.status(400).json({error:'Check the dates.'});
