@@ -89,7 +89,17 @@ try {
   db.prepare('DELETE FROM report_results WHERE id=?').run(omitted.id);
   console.log('Registration saved');
   await id('dashboard-search-input').waitFor();
-  await page.keyboard.press('F2');
+  await id('menu-trigger-utility').click();
+  await id('menu-dropdown-utility').getByText(/Print Bill/).first().click();
+  await id('visit-search').waitFor();
+  await page.getByRole('button',{name:'Patient name',exact:true}).click();
+  await id('visit-search').fill(visit.patient_name);
+  await page.getByRole('dialog',{name:'Print Bill'}).getByText(visit.lab_no,{exact:false}).first().waitFor();
+  await id('visit-search').press('Escape');
+  await id('menu-trigger-transaction').click();
+  await id('menu-dropdown-transaction').getByText('Reports Editor',{exact:true}).click();
+  await id('visit-search').fill(visit.lab_no);
+  await id('visit-search').press('Enter');
   const search=page.getByPlaceholder('Lab ID / name / barcode ↵');
   await search.fill(visit.lab_no);
   await search.press('Enter');
@@ -153,6 +163,8 @@ try {
   assert.equal(await field('Total Lipid').inputValue(),'');
   console.log('Platelet confirmation, percentage and fixed discounts, lipid estimate checked');
   await page.keyboard.press('F6');
+  await id('visit-search').fill(visit.barcode);
+  await id('visit-search').press('Enter');
   await id('barcode-pick-slot-btn').click();
   await page.getByText('Pick individual labels',{exact:true}).click();
   for(const n of [1,7,24]) await id('barcode-slot-'+n).click();

@@ -117,6 +117,8 @@ export default function ParameterSettingsModal({
   const [tab, setTab] = useState('details'); // 'details' | 'list' | 'normals' | 'notes'
   const [scopeAll, setScopeAll] = useState(!testId);
   const [paramsList, setParamsList] = useState([]);
+  const [incomplete,setIncomplete]=useState(false);
+  const [library,setLibrary]=useState([]);
   const [filterText, setFilterText] = useState('');
   const [selected, setSelected] = useState(null);
   const [neonateRows, setNeonateRows] = useState(EMPTY_NEONATES);
@@ -145,6 +147,7 @@ export default function ParameterSettingsModal({
   const loadParameters = async (selectId = null) => {
     const url = !scopeAll && testId ? `/parameters?test_id=${testId}` : '/parameters';
     const rows = await apiFetch(url);
+    setLibrary(scopeAll||!testId?rows:await apiFetch('/parameters'));
     setParamsList(rows);
     const targetId = selectId || selected?.id || initialParameterId;
     const found = rows.find(r => r.id === targetId) || rows[0] || null;
@@ -243,16 +246,26 @@ export default function ParameterSettingsModal({
     if (onSaved) onSaved();
   };
 
+  const rangeFields=['male_min','male_max','female_min','female_max','child_min','child_max','male_range_text','female_range_text','normal_text','neonate_ranges'];
+  const hasRange=p=>rangeFields.some(k=>p[k]!=null&&!['','[]'].includes(String(p[k]).trim()));
+  const sources=selected?library.filter(p=>p.test_id!==selected.test_id&&p.input_type===selected.input_type&&p.name.trim().toLowerCase()===selected.name.trim().toLowerCase()&&hasRange(p)&&(!selected.unit||selected.unit===p.unit)&&(!selected.method||selected.method===p.method)):[];
+  function copyPanel(p){
+    if(!p)return;
+    if(!window.confirm('Replace draft reference intervals with '+p.test_name+' ('+p.test_code+')? Check specimen, method and age groups before saving.'))return;
+    setSelected({...selected,...Object.fromEntries(rangeFields.map(k=>[k,p[k]])),unit:selected.unit||p.unit,method:selected.method||p.method});
+    setNeonateRows(parseNeonates(p.neonate_ranges));setTab('normals');setSavedMsg('');
+  }
   const filteredParams = useMemo(() => {
     const q = filterText.trim().toLowerCase();
-    if (!q) return paramsList;
-    return paramsList.filter(p =>
+    const pool=incomplete?paramsList.filter(p=>p.input_type==="number"&&(!p.unit||!hasRange(p))):paramsList;
+    if (!q) return pool;
+    return pool.filter(p =>
       (p.name || '').toLowerCase().includes(q) ||
       (p.section_name || '').toLowerCase().includes(q) ||
       (p.test_name || '').toLowerCase().includes(q) ||
       [p.unit,p.report_name,p.test_code,p.method].some(x=>String(x||'').toLowerCase().includes(q))
     );
-  }, [paramsList, filterText]);
+  }, [paramsList, filterText,incomplete]);
 
   const group=filteredParams.filter(p=>p.test_id===selected?.test_id);
   const position=group.findIndex(p=>p.id===selected?.id);
@@ -297,6 +310,7 @@ export default function ParameterSettingsModal({
           <span>{position<0?'Filtered out':(position+1)+' / '+group.length}</span>
           <button disabled={saving||!nextRow} className="disabled:opacity-40 text-sky-800" onClick={()=>handleSelectRow(nextRow)}>Next</button>
           <button disabled={saving||!original||!dirty} className="disabled:opacity-40" onClick={()=>handleSelectRow(original)}>Reset edits</button>
+          {sources.length>0&&<select className="max-w-52 border rounded p-1" aria-label="Copy reference settings" disabled={saving} value="" onChange={e=>copyPanel(sources.find(p=>String(p.id)===e.target.value))}><option value="">Copy reference settings…</option>{sources.map(p=><option key={p.id} value={p.id}>{p.test_code} · {p.test_name} · {p.unit} {p.method}</option>)}</select>}
           <span className="flex-1 truncate text-slate-600">Print preview · {Number(selected.hide_from_print)?'Hidden':<><span style={{fontWeight:Number(selected.print_param_bold)?700:400}}>{selected.report_name||selected.name}</span> · ____ {selected.unit} · {selected.method||'—'}</>}</span>
           <button disabled={saving||!nextRow} className="disabled:opacity-40 bg-teal-700 text-white px-3 py-1 rounded" onClick={()=>handleSave(true)}>Save &amp; next</button>
         </div>}
@@ -319,6 +333,7 @@ export default function ParameterSettingsModal({
           </div>
 
           <div className="flex items-center gap-2 pb-1">
+            <label className="text-xs"><input type="checkbox" checked={incomplete} onChange={e=>setIncomplete(e.target.checked)}/> Missing range or unit</label>
             {testId && (
               <label className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-700 cursor-pointer">
                 <input

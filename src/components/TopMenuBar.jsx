@@ -51,7 +51,7 @@ export default function TopMenuBar({ desktopKeys,
       items: [
         { code: '1', label: 'Registration', shortcut: 'F1', icon: UserPlus, action: () => onNavigate('new-reg') },
         { code: '2', label: 'Reports Entry', shortcut: 'F2', icon: ClipboardCheck, action: () => onNavigate('report-entry') },
-        { code: '3', label: 'Reports Editor', shortcut: 'F3', icon: FileEdit, action: () => onNavigate('edit-reg') },
+        { code: '3', label: 'Reports Editor', icon: FileEdit, action: () => onOpenPrintForLatest('editor') },
         { code: '4', label: 'Report Printing Tool', shortcut: 'PDF', icon: Printer, action: () => onOpenPrintForLatest('letterhead') },
         { code: '5', label: 'Barcode Stickers (24/Sheet)', shortcut: 'F6', icon: Barcode, action: () => onOpenPrintForLatest('barcode') },
         { code: '6', label: 'Reports Delete / Wipe', icon: Trash2, tone: 'rose', action: () => onOpenDeletePicker?.() },

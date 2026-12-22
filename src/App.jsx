@@ -1,3 +1,4 @@
+import VisitPicker from './components/VisitPicker';
 import Operations from './components/Operations.jsx';
 import React, { useState, useEffect, useCallback } from 'react';
 import { apiFetch, todayISO } from './utils/api.js';
@@ -255,16 +256,18 @@ export default function App() {
     setActiveView(view);
   }, [selectedEditRegId, selectedReportRegId, registrations, hasPerm]);
 
-  const handleOpenPrintForLatest = useCallback((mode) => {
-    const targetId = selectedReportRegId || selectedEditRegId || registrations[0]?.id;
-    const regObj = registrations.find(r => r.id === targetId);
-    if (!targetId) {
-      showToast('No patient registration found yet.');
-      return;
+  const [picker,setPicker]=useState(null);
+  const handleOpenPrintForLatest=useCallback(mode=>{setPicker({mode});refreshAll()},[refreshAll]);
+  const openChosenVisit=r=>{
+    if(picker.mode==='editor'){
+      setSelectedReportRegId(r.id);
+      setActiveView('report-entry');
+    } else {
+      if(!checkPrintAllowed(r,picker.mode))return;
+      setPrintModal({regId:r.id,mode:picker.mode});
     }
-    if (!checkPrintAllowed(regObj, mode)) return;
-    setPrintModal({ regId: targetId, mode });
-  }, [selectedReportRegId, selectedEditRegId, registrations, checkPrintAllowed]);
+    setPicker(null);
+  };
 
   const handleOpenWhatsAppForLatest = useCallback(() => {
     const targetId = selectedReportRegId || selectedEditRegId || registrations[0]?.id;
@@ -375,20 +378,8 @@ export default function App() {
       setActiveView('report-entry');
       showToast(`Loaded ${found.lab_no} — ${found.patient_name}`);
     } catch {
-      // Fallback: filter local match by name/phone
-      const q = code.toLowerCase();
-      const match = registrations.find(r =>
-        r.patient_name.toLowerCase().includes(q) ||
-        r.lab_no.toLowerCase().includes(q) ||
-        (r.phone || '').includes(q)
-      );
-      if (match) {
-        setSelectedReportRegId(match.id);
-        setActiveView('report-entry');
-        showToast(`Loaded ${match.lab_no} — ${match.patient_name}`);
-      } else {
-        showToast(`No patient found for "${code}"`);
-      }
+      setPicker({mode:'editor',initial:code});
+      refreshAll();
     }
   };
 
@@ -619,6 +610,7 @@ export default function App() {
         />
       )}
 
+      {picker && <VisitPicker {...picker} rows={registrations} onPick={openChosenVisit} onClose={()=>setPicker(null)}/>}
       {/* Bill / Plain PDF / Letterhead PDF / Barcode Studio Modal */}
       {printModal && (
         <BillAndPrintModal
