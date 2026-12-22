@@ -221,6 +221,10 @@ export default function RegistrationForm({
     return ['ALL', ...Array.from(set)];
   }, [testsMaster]);
 
+  const [rates,setRates]=useState([]);
+  const loadRates=()=>{if(settings?.local_lab)apiFetch('/local/rates').then(setRates).catch(e=>setError(e.message))};
+  useEffect(()=>{loadRates();window.addEventListener('rates-changed',loadRates);return ()=>window.removeEventListener('rates-changed',loadRates)},[settings?.local_lab]);
+  const rateFor=t=>rates.find(r=>r.company.toLowerCase()===String(form.organisation||'').trim().toLowerCase()&&r.test_id===t.id)?.price??Number(t.price);
   const filteredTests = useMemo(() => {
     const q = testSearch.trim().toLowerCase();
     const list = testsMaster.filter(t => {
@@ -463,7 +467,7 @@ export default function RegistrationForm({
             test_name: t.name,
             department: t.department,
             sample_type: t.sample_type,
-            price: Number(t.price),
+            price: rateFor(t),
             is_outsourced: Boolean(t.is_outsource_default),
             outsource_lab_id: t.default_outsource_lab_id || '',
             outsource_cost: Number(t.outsource_cost || 0)
@@ -1011,6 +1015,7 @@ export default function RegistrationForm({
               </div>
             </div>
 
+            {settings?.local_lab&&<div className="desk-row"><b>Price list</b><select value={form.organisation||''} onChange={e=>{const company=e.target.value;setForm({...form,organisation:company})}}><option value="">Standard</option>{[...new Set([...rates.map(x=>x.company),form.organisation].filter(Boolean))].map(c=><option key={c}>{c}</option>)}</select><button type="button" onClick={()=>{if(window.confirm('Replace the prices on all selected orders with this price list?'))setForm({...form,tests:form.tests.map(t=>{const match=testsMaster.find(x=>x.id===t.test_id);return match?{...t,price:rateFor(match)}:t})})}}>Reprice selected tests</button><small>Applies to new orders · standard price where no rate is set</small></div>}
             <div className="quick-strip">{['All','Pinned','Recent'].map(x=><button type="button" key={x} className={quick===x?'active':''} onClick={()=>{setQuick(x);setTestSearch('');setDeptFilter('ALL')}}>{x}</button>)}<small>{filteredTests.length} tests · ★ pins a test</small></div>
             <div className="flex items-center gap-1 overflow-x-auto pb-1">
               {departments.map(dept => (
@@ -1062,7 +1067,7 @@ export default function RegistrationForm({
                       </div>
                     </div>
                     <div className="flex items-center gap-1.5 shrink-0">
-                      <span className="text-xs font-bold text-slate-900">{formatCurrency(t.price)}</span>
+                      <span className="text-xs font-bold text-slate-900">{formatCurrency(rateFor(t))}</span>
                       <span title="Pin or unpin" className="text-lg px-1 text-amber-600" onClick={e=>{e.stopPropagation();const next=pins.includes(t.id)?pins.filter(id=>id!==t.id):[...pins,t.id];setPins(next);localStorage.setItem('lims.pins',JSON.stringify(next))}}>{pins.includes(t.id)?'★':'☆'}</span>
                       {selected && <Check className="w-4 h-4 text-sky-600" />}
                     </div>

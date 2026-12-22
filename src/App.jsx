@@ -1,3 +1,4 @@
+import LabSetup from './components/LabSetup.jsx';
 import UtilityTools from './components/UtilityTools.jsx';
 import ReportCentre from './components/ReportCentre.jsx';
 import PatientMaster from './components/PatientMaster.jsx';
@@ -164,7 +165,7 @@ export default function App() {
     if (String(mode || '').startsWith('bill') || mode === 'barcode') return true;
     const cc = settings?.control_center_config || {};
     if(regObj?.revision && !['VERIFIED','APPROVED'].includes(regObj.report_status)){showToast('Verify the corrected report before printing or sharing.');return false}
-    if (mode!=='partial' && cc.require_verification_to_print && regObj && regObj.report_status !== 'VERIFIED' && regObj.report_status !== 'APPROVED') {
+    if (mode!=='partial' && (settings?.local_lab||cc.require_verification_to_print) && regObj && regObj.report_status !== 'VERIFIED' && regObj.report_status !== 'APPROVED') {
       showToast('Print blocked by Control Center: Report must be VERIFIED before printing/sending.');
       return false;
     }
@@ -437,7 +438,8 @@ export default function App() {
 
   return (
     <div data-density={settings?.control_center_config?.ui_density || 'standard'} data-contrast={settings?.control_center_config?.high_contrast ? 'high':'normal'} className="lims-shell h-screen flex flex-col overflow-hidden bg-slate-100">
-      {/* Top Bar with Structured LIMS Menus */}
+      {settings?.local_lab&&<LabSetup rows={registrations} admin={currentUser.role==='ADMIN'}/>}
+            {/* Top Bar with Structured LIMS Menus */}
       <UtilityTools name={tool} admin={currentUser.role==='ADMIN'} rows={registrations} settings={settings} close={()=>setTool('')}/>
       <TopMenuBar onTool={name=>{refreshAll();setTool(name)}} onReport={name=>{refreshAll();setReport(name);setActiveView('report-centre')}} desktopKeys={settings?.control_center_config?.desk_shortcuts!==false}
         activeView={activeView}

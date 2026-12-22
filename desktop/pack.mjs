@@ -9,7 +9,7 @@ file('src/utils/mobile.js',fs.readFileSync('src/utils/mobile.js'));
 file('src/utils/age.js',fs.readFileSync('src/utils/age.js'));
 fs.cpSync('dist',path.join(stage,'dist'),{recursive:true});
 for(const p of fs.readdirSync('server')){
- if(!/\.(js|ps1)$/.test(p)||p==='whatsapp_service.js')continue;
+ if(!/\.(js|ps1|py)$/.test(p)||p==='whatsapp_service.js')continue;
  let code=fs.readFileSync('server/'+p,'utf8');
  file('server/'+p,code);
 }

@@ -17,3 +17,7 @@ versions/
 current.txt
 previous.txt
 current.txt.new
+
+lab-current.txt
+lab-data/
+lab-backups/

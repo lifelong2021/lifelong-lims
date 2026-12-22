@@ -333,6 +333,17 @@ export default function BillAndPrintModal({ regId, initialMode = 'bill-letterhea
     };
   }, [reg, settings, mode, pdfOptions, barcodeOptions]);
 
+  const [secret,setSecret]=useState(''),[protecting,waitProtect]=useState(false);
+  async function protectedDownload(){
+    waitProtect(true);
+    try{
+      const blob=await (await fetch(blobUrl)).blob();
+      const pdf=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result.split(',')[1]);reader.onerror=reject;reader.readAsDataURL(blob)});
+      const res=await fetch('/api/local/protect',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({password:secret,pdf})});
+      if(!res.ok)throw Error((await res.json()).error);
+      const link=document.createElement('a');link.href=URL.createObjectURL(await res.blob());link.download=documentKind+'_'+reg.lab_no+'_protected.pdf';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),30000);setSecret('');
+    }catch(e){alert(e.message)}finally{waitProtect(false)}
+  }
   const handleDownload = async () => {
     if (!reg || !settings) return;
     if (mode === 'bill-plain') await generateBillPdf(reg, settings, 'plain', 'download');
@@ -442,8 +453,9 @@ export default function BillAndPrintModal({ regId, initialMode = 'bill-letterhea
               <Printer className="w-3.5 h-3.5" />
               {printLoading ? "Preparing…" : "Print"}
             </button>
+            {settings?.local_lab&&mode!=='barcode'&&<><input aria-label="PDF password" autoComplete="new-password" type="password" className="bg-white rounded text-slate-800 px-2 py-1 w-40" placeholder="PDF password · 12+" value={secret} onChange={e=>setSecret(e.target.value)}/><button disabled={secret.length<12||!blobUrl||nonePicked||rendering||protecting} onClick={protectedDownload} className="rounded bg-teal-700 text-white text-xs p-2 disabled:opacity-50">{protecting?'Encrypting…':'Protected PDF'}</button></>}
             <button
-              disabled={nonePicked} onClick={handleDownload}
+              disabled={nonePicked||!!secret} onClick={handleDownload}
               className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
             >
               <Download className="w-3.5 h-3.5" />

@@ -96,7 +96,7 @@ export function operations(app,db,actor,practice,verify,hash){
     }catch(err){db.exec('ROLLBACK');res.status(400).json({error:err.message})}
   });
   const smoke=process.env.LIMS_SMOKE==='1';
-  const prefix=practice?'practice-':'lab-';
+  const prefix=process.env.LIMS_LOCAL_LAB==='1'?'laboratory-':practice?'practice-':'lab-';
   function files(){return !smoke&&fs.existsSync(folder)?fs.readdirSync(folder).filter(f=>f.startsWith(prefix)&&f.endsWith('.sqlite')).sort().reverse():[]}
   let running=false;
   async function snapshot(){

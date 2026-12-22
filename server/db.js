@@ -90,7 +90,7 @@ export function defaultPermissionsForRole(role) {
 }
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const dbPath = process.env.LIMS_PRACTICE === '1'
+const dbPath = process.env.LIMS_LOCAL_LAB==='1'?path.join(process.env.LIMS_DATA_DIR,'laboratory.sqlite'):process.env.LIMS_PRACTICE === '1'
   ? (process.env.LIMS_SMOKE === '1' ? ':memory:' : path.join(process.env.LIMS_DATA_DIR||__dirname, 'practice.sqlite'))
   : path.join(__dirname, 'pathology_lims.db');
 
@@ -467,7 +467,7 @@ export function ensureAuthAndControlDefaults() {
     const merged = { ...DEFAULT_CONTROL_CENTER_CONFIG, ...parsed };
     const nextHash = row.control_center_password_hash || hashSecret('admin123');
     let sigData = row.signatory_signature_data || '';
-    if (!sigData && process.env.LIMS_PRACTICE !== '1') {
+    if (!sigData && process.env.LIMS_LOCAL_LAB!=='1' && process.env.LIMS_PRACTICE !== '1') {
       const defaultSigPath = path.join(__dirname, 'assets', 'ankit_signature.png');
       if (fs.existsSync(defaultSigPath)) {
         sigData = `data:image/png;base64,${fs.readFileSync(defaultSigPath).toString('base64')}`;

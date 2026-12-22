@@ -2,13 +2,14 @@ import {randomBytes} from 'node:crypto';
 export function setupSessions(app,db,sanitize){
  const sessions=new Map();
  const getStaff=db.prepare('select * from staff_users where id=? and is_active=1');
- const getKey=req=>/(?:^|;\s*)ll_session=([0-9a-f]{64})(?:;|$)/.exec(req.headers.cookie||'')?.[1];
- const clear=(req,res)=>{sessions.delete(getKey(req));res.clearCookie('ll_session',{httpOnly:true,sameSite:'strict',path:'/'})};
+ const sessionName=process.env.LIMS_LOCAL_LAB==='1'?'ll_lab_session':'ll_session';
+ const getKey=req=>process.env.LIMS_LOCAL_LAB==='1'?/(?:^|;\s*)ll_lab_session=([0-9a-f]{64})(?:;|$)/.exec(req.headers.cookie||'')?.[1]:/(?:^|;\s*)ll_session=([0-9a-f]{64})(?:;|$)/.exec(req.headers.cookie||'')?.[1];
+ const clear=(req,res)=>{sessions.delete(getKey(req));res.clearCookie(sessionName,{httpOnly:true,sameSite:'strict',path:'/'})};
  function issue(req,res,user){
   sessions.delete(getKey(req));
   const key=randomBytes(32).toString('hex');
   sessions.set(key,{id:user.id,last:Date.now(),start:Date.now(),credential:user.password_hash});
-  res.cookie('ll_session',key,{httpOnly:true,sameSite:'strict',path:'/'});
+  res.cookie(sessionName,key,{httpOnly:true,sameSite:'strict',path:'/'});
  }
  const budget=new Map();
  setInterval(()=>{for(const [key,v] of sessions)if(Date.now()-v.start>43200000)sessions.delete(key)},600000).unref();

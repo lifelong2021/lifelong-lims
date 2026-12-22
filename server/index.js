@@ -1,3 +1,4 @@
+import {local,initLocal,installLocal} from './local.js';
 import {people} from './people.js';
 import {setupSessions} from './sessions.js';
 import {installVersions} from './reportVersions.js';
@@ -37,10 +38,11 @@ import {
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
-const practice = process.env.LIMS_PRACTICE === '1';
+const practice = !local && process.env.LIMS_PRACTICE === '1';
 initSchema();
+if(local)initLocal(db,hashSecret,defaultPermissionsForRole);
 // Reapplying starter templates on launch replaces custom parameters and visit snapshots.
-const existingPractice = practice && !!db.prepare('SELECT 1 FROM tests LIMIT 1').get() && !!db.prepare('SELECT 1 FROM lab_settings LIMIT 1').get();
+const existingPractice = (local||practice) && !!db.prepare('SELECT 1 FROM tests LIMIT 1').get() && !!db.prepare('SELECT 1 FROM lab_settings LIMIT 1').get();
 if (!existingPractice) seedDatabase();
 ensureAuthAndControlDefaults();
 function initializePracticeLogin() {
@@ -50,12 +52,12 @@ function initializePracticeLogin() {
   db.exec('CREATE TABLE IF NOT EXISTS desktop_preferences(key TEXT PRIMARY KEY,value TEXT)');
   const permanent=db.prepare("SELECT value FROM desktop_preferences WHERE key='persistent_user'").get()?.value===String(account.id);
   if(permanent){
-    db.exec("UPDATE lab_settings SET hl7_enabled=0, signatory_signature_data='' WHERE id=1");
-    console.log('Practice mode. Use your saved administrator password.');
+    if(!local)db.exec("UPDATE lab_settings SET hl7_enabled=0, signatory_signature_data='' WHERE id=1");
+    console.log('Use your saved administrator password.');
   }else{
   db.prepare('UPDATE staff_users SET password_hash=? WHERE id=?').run(hashSecret(pin), account.id);
-  db.prepare("UPDATE lab_settings SET hl7_enabled=0, signatory_signature_data='', control_center_password_hash=? WHERE id=1").run(hashSecret(pin));
-  if (process.env.LIMS_SMOKE !== '1') console.log('Practice only. Login:', account.username, ' / session password and Control Centre:', pin);
+  db.prepare("UPDATE lab_settings SET hl7_enabled=0, control_center_password_hash=? WHERE id=1").run(hashSecret(pin));
+  if (process.env.LIMS_SMOKE !== '1') console.log(local?'Local lab. Login:':'Practice only. Login:', account.username, ' / session password and Control Centre:', pin);
   }
 }
 
@@ -101,7 +103,7 @@ if (practice) practicePanels(db);
 }
 const saveIdentity=people(db);
 const app = express();
-if (!practice) app.use(cors());
+if (!practice&&!local) app.use(cors());
 else {
   app.use((req, res, next) => {
     if (req.hostname !== '127.0.0.1' || (req.headers.origin && req.headers.origin !== 'http://' + req.headers.host))
@@ -110,11 +112,12 @@ else {
       return res.status(403).json({error: 'External services are disabled in practice mode.'});
     next();
   });
-  app.get('/api/practice', (_req,res) => res.json({ practice: true }));
+  app.get('/api/practice', (_req,res) => res.json(local?{local:true}:{practice:true}));
 }
 app.use(express.json({ limit: '25mb' }));
 const auth=process.env.LIMS_SMOKE==='1'&&practice?null:setupSessions(app,db,sanitizeStaffUser);
-operations(app,db,resolveActor,practice,verifySecret,hashSecret);
+if(local)installLocal(app,db);
+operations(app,db,resolveActor,practice||local,verifySecret,hashSecret);
 if (practice) app.post('/api/practice/masters', (req,res) => {
   const actor = resolveActor(req);
   const {kind, rows, password} = req.body || {};
@@ -126,7 +129,7 @@ if (practice) app.post('/api/practice/masters', (req,res) => {
 });
 
 function defaultParamValue(p, testRow = null) {
-  if (practice) return '';
+  if (practice||local) return '';
   const tCode = String(testRow?.code || testRow?.test_code || '').trim();
   const tName = String(testRow?.name || testRow?.test_name || '').trim();
   if (/^URINE$/i.test(tCode) || /urine.*r&?m|urine.*routine|urine.*analysis/i.test(tName)) {
@@ -412,6 +415,7 @@ function formatSettingsResponse(row) {
   delete safe.control_center_password_hash;
   return {
     ...safe,
+    ...(local?{local_lab:true}:{}),
     ...(practice ? { practice: true, signatory_signature_data: '', pathologist_name: 'TRAINING ONLY', pathologist_qual: '', signatory_designation: '' } : {}),
     less_by_options: JSON.parse(row.less_by_options || '[]'),
     control_center_config: { ...DEFAULT_CONTROL_CENTER_CONFIG, ...ccConfig },
@@ -2271,15 +2275,15 @@ if (fs.existsSync(distPath)) {
 }
 
 const PORT = process.env.PORT || 3001;
-export const server = app.listen(Number(PORT), practice ? '127.0.0.1' : undefined, (error) => {
+export const server = app.listen(Number(PORT), (practice||local) ? '127.0.0.1' : undefined, (error) => {
   if (error) {
     console.error(error.code === 'EADDRINUSE' ? 'Port ' + PORT + ' is already occupied. Reopen LIMS using the desktop shortcut.' : error.message);
     process.exit(1);
   }
-  if (practice) {
-    if (process.env.LIMS_SMOKE !== '1') initializePracticeLogin();
+  if (practice||local) {
+    if (local||process.env.LIMS_SMOKE !== '1') initializePracticeLogin();
     const address = 'http://127.0.0.1:' + server.address().port;
-    console.log('Practice workspace:', address);
+    console.log(local?'Local lab workspace:':'Practice workspace:', address);
     if (process.platform === 'win32' && process.env.LIMS_OPEN === '1') execFile('explorer.exe', [address], () => {});
     return;
   }

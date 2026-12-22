@@ -245,7 +245,7 @@ export default function ControlCenterModal({
               )}
 
               {tab==='fonts'&&<FontSettings cfg={cfg} setField={setField} unlocked={unlocked}/>}
-              {tab==='storage'&&<DesktopSettings unlocked={unlocked} practice={settings?.practice}/>}
+              {tab==='storage'&&<DesktopSettings unlocked={unlocked} practice={settings?.practice||settings?.local_lab}/>}
               {tab==='registration'&&<fieldset className="ll-form" disabled={!unlocked}><label>Lab ID numbering<select value={cfg.lab_mode||'continuous'} onChange={e=>setField('lab_mode',e.target.value)}><option value="continuous">Continue across dates</option><option value="daily">Restart every day</option></select></label>
               {cfg.lab_mode==='daily'?<label>Daily first number<input value={cfg.day_first??'0001'} onChange={e=>setField('day_first',e.target.value)}/>Date prefix keeps IDs unique · YYYYMMDD-0001</label>:<label>Set next Lab ID once<input placeholder="Leave blank to continue" value={nextLab} onChange={e=>setNextLab(e.target.value.trim())}/>Saving 8801 suggests 8802 next, even tomorrow.</label>}</fieldset>}
               {tab==='registration'&&['phone','address','dob'].map(field=><CheckItem key={field} k={'require_'+field} label={'Require '+field.toUpperCase()} sub="Enforce when saving a visit."/>)}
