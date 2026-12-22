@@ -478,7 +478,7 @@ function drawTopPatientHeader(doc, reg, startY, barcodeUrl, maxWidth = 150, sett
   } else {
     doc.setTextColor(180, 83, 9);
   }
-  doc.text(displayStatus, midX + 20, startY + 7.9);
+  doc.text(reg.revision?'REVISED '+reg.revision:displayStatus, midX + 20, startY + 7.9);
 
   if (cc.input_print_sample_timings !== false) {
     const timeRows = [
@@ -782,6 +782,7 @@ export function generateLabReportPdf(reg, settings, style = 'letterhead', output
     pageBreakBeforeIds = [],
     reportStatusOverride = ''
   } = pdfOptions || {};
+  if(reg.revision_pending)throw Error('Reverify the correction before exporting a report.');
   const effectiveReg = reportStatusOverride ? { ...reg, report_status: reportStatusOverride } : reg;
 
   const doc = new jsPDF({ unit: 'mm', format: 'a4' });
@@ -1438,7 +1439,7 @@ export function generateLabReportPdf(reg, settings, style = 'letterhead', output
     return doc.output('bloburl');
   }
   const suffix = isLetterhead ? 'Letterhead' : 'Plain';
-  doc.save(`${settings?.practice ? 'Practice_' : ''}${reg.lab_no}_${reg.patient_name.replace(/\s+/g, '_')}_${suffix}_Report.pdf`);
+  doc.save(`${settings?.practice ? 'Practice_' : ''}${reg.lab_no}_${reg.patient_name.replace(/\s+/g, '_')}_${suffix}${reg.revision?"_R"+reg.revision:""}_Report.pdf`);
   return null;
 }
 

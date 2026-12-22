@@ -162,6 +162,7 @@ export default function App() {
   const checkPrintAllowed = useCallback((regObj, mode = '') => {
     if (String(mode || '').startsWith('bill') || mode === 'barcode') return true;
     const cc = settings?.control_center_config || {};
+    if(regObj?.revision && !['VERIFIED','APPROVED'].includes(regObj.report_status)){showToast('Verify the corrected report before printing or sharing.');return false}
     if (cc.require_verification_to_print && regObj && regObj.report_status !== 'VERIFIED' && regObj.report_status !== 'APPROVED') {
       showToast('Print blocked by Control Center: Report must be VERIFIED before printing/sending.');
       return false;

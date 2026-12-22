@@ -260,6 +260,34 @@ try {
   const branded = await download();
   assert.ok(plain>0 && branded===plain+1, 'Expected one final letterhead attachment. Plain '+plain+' branded '+branded);
   console.log('Barcode PDF, plain PDF and letterhead appendix checked');
+  await page.getByLabel('Close preview').click();
+  const example=async lab=>{
+    const resp=await fetch(base+'registrations',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({lab_no:lab,patient_name:'HISTORY CHECK',age:35,gender:'Female',phone:'9000000088',tests:[{test_id:thyroidId,price:100}]})});
+    assert.ok(resp.ok);return resp.json();
+  };
+  const earlier=await example('PRIOR01');
+  const signed=await put('registrations/'+earlier.id+'/reports',{verify_all:true,tests:[{id:earlier.tests[0].id,results:[{...earlier.tests[0].results[0],result_value:'2.18'}]}]});
+  assert.ok(signed.ok);
+  db.prepare("update registrations set report_sent_at=CURRENT_TIMESTAMP where id=?").run(earlier.id);
+  await example('CURRENT02');
+  await page.reload();await id('dashboard-search-input').waitFor();
+  await page.keyboard.press('F2');
+  await page.getByText('Yes, show earlier reports').click();
+  await page.getByRole('dialog',{name:'Report review'}).getByText('2.18',{exact:true}).waitFor();
+  await page.getByText('Continue to report entry').click();
+  await page.getByText(/Prior .*PRIOR01/).waitFor();
+  await search.fill('PRIOR01');await search.press('Enter');
+  await page.getByText('Edit verified report',{exact:true}).click();
+  await page.getByLabel('Reason for correction').fill('Synthetic correction');
+  await page.getByText('Archive and edit').click();
+  await page.getByText('Versions (1)').waitFor();
+  const corrected=page.getByLabel('TSH (Thyroid Stimulating Hormone)',{exact:true});
+  assert.ok(await corrected.isEnabled());
+  const wrote=page.waitForResponse(r=>r.url().endsWith('/registrations/'+earlier.id+'/reports')&&r.request().method()==='PUT');
+  await corrected.fill('2.45');assert.ok((await wrote).ok());
+  await page.getByText('Versions (1)').click();
+  await page.getByRole('dialog',{name:'Report review'}).getByText('2.18',{exact:true}).waitFor();
+  console.log('History, inline prior, dispatch amendment and preserved original checked');
   assert.deepEqual(errors,[]);
 } finally {
   await browser?.close();

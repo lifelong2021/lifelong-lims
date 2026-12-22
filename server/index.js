@@ -1,3 +1,4 @@
+import {installVersions} from './reportVersions.js';
 import {records} from './records.js';
 import {numbering} from './labNumbers.js';
 import {operations} from './operations.js';
@@ -155,6 +156,7 @@ function nowTime() {
   return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 }
 
+const versions=installVersions(app,db,resolveActor,hydrateRegistration);
 records(app,db,resolveActor);
 const sequence=numbering(db,app,resolveActor,nowDate);
 
@@ -278,7 +280,7 @@ function hydrateRegistration(reg) {
   const existingBillCount = db.prepare('SELECT COUNT(*) as c FROM registration_bill_items WHERE registration_id = ?').get(reg.id).c;
   const linksCheck = db.prepare('SELECT COUNT(*) as c FROM profile_links WHERE profile_test_id = ?');
   const needsAutoExpand = rawRTs.some(rt => !rt.source_profile_id && rt.result_status === 'PENDING' && linksCheck.get(rt.test_id).c > 0);
-  if (needsAutoExpand) {
+  if (needsAutoExpand && !versions.meta(reg).revision) {
     db.exec('BEGIN');
     try {
       if (existingBillCount === 0 && rawRTs.length > 0) {
@@ -385,7 +387,7 @@ function hydrateRegistration(reg) {
     ? db.prepare('SELECT * FROM doctors WHERE id = ?').get(reg.doctor_id)
     : null;
 
-  return { ...reg, tests, bill_items, payments, doctor };
+  return { ...reg, ...versions.meta(reg), tests, bill_items, payments, doctor };
 }
 
 // Health
@@ -850,7 +852,7 @@ app.put('/api/parameters/:id', (req, res) => {
           WHERE rt.registration_id = ? AND rr.parameter_id = ?
         `).all(reg.id, paramId);
         for (const rr of rrRows) {
-          if (cbcLocked(rr,reg)) continue;
+          if (cbcLocked(rr,reg)||versions.meta(reg).was_sent) continue;
           const newFlag = evaluateFlag(rr.result_value, updatedParam, reg.gender, reg.age, reg.age_unit);
           db.prepare(`
             UPDATE report_results SET
@@ -908,6 +910,7 @@ app.get('/api/registrations', (req, res) => {
   const whereClause = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
   const rows = db.prepare(`
     SELECT r.*,
+      (SELECT COUNT(*) FROM report_versions v WHERE v.visit=r.id) AS revision,
       (SELECT action FROM desk_log dl WHERE dl.kind='Dispatch' AND dl.item=CAST(r.id AS TEXT) ORDER BY dl.id DESC LIMIT 1) AS dispatch_state,
       COALESCE(
         NULLIF((SELECT GROUP_CONCAT(rbi.test_code, ', ') FROM registration_bill_items rbi WHERE rbi.registration_id = r.id), ''),
@@ -1129,6 +1132,7 @@ app.put('/api/registrations/:id', (req, res) => {
     const existingByTestId = new Map(existingRTs.map(rt => [rt.test_id, rt]));
     const nextReportTestIds = new Set(reportItems.map(r => r.test_row.id));
 
+    if(existingRTs.some(t=>!nextReportTestIds.has(t.test_id)&&(cbcLocked(t,existing)||versions.meta(existing).revision||versions.meta(existing).was_sent)))throw Error('Signed or amended test results cannot be removed from registration.');
     // Remove deselected tests
     for (const oldRT of existingRTs) {
       if (!nextReportTestIds.has(oldRT.test_id)) {
@@ -1255,6 +1259,7 @@ app.put('/api/registrations/:id', (req, res) => {
 
 app.delete('/api/registrations/:id', (req, res) => {
   const regId = Number(req.params.id);
+  if(db.prepare('select 1 from report_versions where visit=?').get(regId))return res.status(409).json({error:'This visit has archived reports and cannot be deleted.'});
   const info = db.prepare('DELETE FROM registrations WHERE id = ?').run(regId);
   if (info.changes === 0) return res.status(404).json({ error: 'Registration not found' });
   res.json({ ok: true });
@@ -1285,6 +1290,7 @@ app.post('/api/registrations/:id/wipe-report', (req, res) => {
   const reg = db.prepare('SELECT * FROM registrations WHERE id = ?').get(regId);
   if (!reg) return res.status(404).json({ error: 'Registration not found' });
 
+  if(versions.meta(reg).was_sent||cbcLocked({},reg)||versions.meta(reg).revision||db.prepare("select 1 from registration_tests where registration_id=? and result_status in ('VERIFIED','APPROVED')").get(regId))return res.status(409).json({error:'Use Edit verified report. Wiping a signed or revised visit is disabled.'});
   const rtId = req.body?.registration_test_id ? Number(req.body.registration_test_id) : null;
   db.exec('BEGIN');
   try {
@@ -1327,6 +1333,7 @@ app.delete('/api/registration-tests/:id', (req, res) => {
   const reg = db.prepare('SELECT * FROM registrations WHERE id = ?').get(rt.registration_id);
   if (!reg) return res.status(404).json({ error: 'Registration not found' });
 
+  if(cbcLocked(rt,reg)||versions.meta(reg).revision||versions.meta(reg).was_sent)return res.status(409).json({error:'A released or revised report cannot be deleted.'});
   const count = db.prepare('SELECT COUNT(*) as c FROM registration_tests WHERE registration_id = ?').get(rt.registration_id).c;
   if (count <= 1) {
     return res.status(400).json({ error: 'This is the only test on the registration. Use Wipe Report or Delete Entry instead.' });
@@ -1437,6 +1444,7 @@ app.put('/api/registrations/:id/reports', (req, res) => {
 
   db.exec('BEGIN');
   try {
+    versions.checkSave(req,reg);
     const getParam = db.prepare('SELECT * FROM test_parameters WHERE id = ?');
     const updateRR = db.prepare(`
       UPDATE report_results SET result_value = ?, flag = ?, ref_range = ?, updated_at = CURRENT_TIMESTAMP
@@ -1499,7 +1507,7 @@ app.put('/api/registrations/:id/reports', (req, res) => {
       WHERE id = ?
     `).run(nextCollectedAt, nextReceivedAt, nextReportedAt, regId);
 
-    recomputeRegistrationReportStatus(regId);
+    versions.afterSave(req,regId,recomputeRegistrationReportStatus(regId));
     db.exec('COMMIT');
     res.json(hydrateRegistration(db.prepare('SELECT * FROM registrations WHERE id = ?').get(regId)));
   } catch (err) {
@@ -1523,7 +1531,7 @@ app.post('/api/registration-tests/:id/sync-params', (req, res) => {
     const existing = db.prepare('SELECT * FROM report_results WHERE registration_test_id = ?').all(rt.id);
     const patient = db.prepare('SELECT * FROM registrations WHERE id=?').get(rt.registration_id);
     const layout = cbcLayout(rt,existing,patient);
-    if (layout.locked) throw new Error('Verified results are locked. Create an amendment before changing them.');
+    if (layout.locked||versions.meta(patient).was_sent) throw new Error('Verified results are locked. Create an amendment before changing them.');
     const insert = db.prepare(`INSERT INTO report_results
       (registration_test_id,parameter_id,section_name,parameter_name,sort_order,result_value,unit,ref_range,flag,method)
       VALUES (?,?,?,?,?,'',?,?,'',?)`);
@@ -1848,6 +1856,7 @@ app.post('/api/analyzer/inbox/:id/accept', (req, res) => {
   const reg = db.prepare('SELECT * FROM registrations WHERE id = ?').get(regId);
   if (!reg) return res.status(404).json({ error: 'Target registration not found' });
 
+  if(cbcLocked({},reg)||versions.meta(reg).was_sent||versions.meta(reg).revision_pending)return res.status(409).json({error:'Do not import over a released report or a correction.'});
   const parsed = (() => {
     try { return JSON.parse(item.parsed_results || '{}'); } catch { return {}; }
   })();
@@ -1988,6 +1997,10 @@ app.post('/api/whatsapp/logout', async (_req, res) => {
 
 app.post('/api/whatsapp/send-pdf', async (req, res) => {
   try {
+    if(req.body?.regId && req.body.markApproved){
+      const visit=db.prepare('select * from registrations where id=?').get(req.body.regId);
+      if(!visit||versions.meta(visit).revision_pending)return res.status(409).json({error:'Reverify this correction first.'});
+    }
     const out = await sendDirectWhatsAppPdf(req.body || {});
     const regId = req.body?.regId ? Number(req.body.regId) : null;
     const markApproved = Boolean(req.body?.markApproved);

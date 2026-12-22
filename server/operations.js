@@ -66,18 +66,10 @@ export function operations(app,db,actor,practice,verify,hash){
       const stock=db.prepare("select coalesce(sum(amount),0) n from desk_log where kind='Inventory' and item=?").get(clean(item)).n;
       if(stock+qty<0)return res.status(400).json({error:'Quantity exceeds stock on hand.'});
     }
+    if(kind==='Dispatch'&&action==='Dispatched'&&!['VERIFIED','APPROVED'].includes(db.prepare('SELECT report_status FROM registrations WHERE id=?').get(item)?.report_status))return res.status(409).json({error:'Verify the current report before dispatch.'});
     const staff=req.staff.username;
     const result=insert.run(kind,clean(item),clean(action),qty,clean(due),clean(note),staff);
     res.json({id:result.lastInsertRowid});
-  });
-  app.get('/api/desk/previous/:id',member,(req,res)=>{
-    const r=db.prepare('SELECT * FROM registrations WHERE id=?').get(req.params.id);
-    if(!r||!r.phone?.trim())return res.json([]);
-    res.json(db.prepare(`select a.lab_no,a.reg_date,t.test_id,t.test_code,p.parameter_name,p.result_value,p.unit,p.flag
-      from registrations a join registration_tests t on t.registration_id=a.id join report_results p on p.registration_test_id=t.id
-      where a.id<>? and (a.reg_date<? or (a.reg_date=? and a.id<?)) and lower(trim(a.patient_name))=lower(trim(?))
-      and a.phone=? and a.gender=? and t.result_status in ('VERIFIED','APPROVED') and trim(p.result_value)<>''
-      order by a.reg_date desc,a.id desc,p.sort_order limit 1000`).all(r.id,r.reg_date,r.reg_date,r.id,r.patient_name,r.phone,r.gender));
   });
   app.get('/api/desk/summary',member,(req,res)=>{
     if(req.staff.role!=='ADMIN'&&!req.staff.permissions?.can_view_accounts)return res.sendStatus(403);

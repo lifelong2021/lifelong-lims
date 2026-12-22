@@ -659,7 +659,7 @@ export default function ReportEntryView({
   // Press F8 inside Report Entry to open F8 - Parameter Settings for the active parameter/test
   useEffect(() => {
     const onF8 = (e) => {
-      if (e.key !== 'F8') return;
+      if (e.key !== 'F8'||document.querySelector('dialog[open]')) return;
       e.preventDefault();
       e.stopPropagation();
       const meta = focusedMetaRef.current;
@@ -678,6 +678,7 @@ export default function ReportEntryView({
   }, [tests,paramSettingsModal,saving]);
 
   const handleEntryFocusCapture = (e) => {
+    if(e.target.closest?.('dialog'))return;
     const el = e.target;
     if (!el) return;
     const card = el.closest('[data-test-id]');
@@ -693,6 +694,7 @@ export default function ReportEntryView({
   };
 
   const handleEntryKeyDown = (e) => {
+    if(e.target.closest?.('dialog'))return;
     const el = e.target;
     const container = entryContainerRef.current;
     if (!container || !el) return;
@@ -784,6 +786,7 @@ export default function ReportEntryView({
   };
 
   const handleEntryMouseDown = (e) => {
+    if(e.target.closest?.('dialog'))return;
     if (e.target?.tagName === 'SELECT') {
       openSelectRef.current = e.target;
     } else {
@@ -792,6 +795,7 @@ export default function ReportEntryView({
   };
 
   const handleEntryChange = (e) => {
+    if(e.target.closest?.('dialog'))return;
     const el = e.target;
     if (el?.tagName === 'SELECT' && openSelectRef.current === el) {
       openSelectRef.current = null;
@@ -802,6 +806,7 @@ export default function ReportEntryView({
   };
 
   const handleEntryBlur = (e) => {
+    if(e.target.closest?.('dialog'))return;
     const el = e.target;
     if (openSelectRef.current === el) {
       openSelectRef.current = null;
@@ -831,8 +836,11 @@ export default function ReportEntryView({
     setLoading(true);
     setMessage('');
     setAutoSaveStatus('idle');
-    apiFetch(`/registrations/${targetId}`)
-      .then(data => {
+    Promise.all([apiFetch('/registrations/'+targetId),apiFetch('/desk/previous/'+targetId+'?summary=1').catch(e=>({problem:e.message}))])
+      .then(([data,summary]) => {
+        if(cancelled)return;
+        setHistory([]);setSelectedPanel(null);
+        data.historySummary=summary;data.historyProblem=summary.problem;
         if (cancelled) return;
         dirtyFieldsRef.current.clear();
         confirmedExtremeRef.current.clear();
@@ -852,7 +860,7 @@ export default function ReportEntryView({
     return () => {
       cancelled = true;
     };
-  }, [regId, firstListId, refreshSignal]);
+  }, [regId, regId?null:firstListId, refreshSignal]);
 
   const handleValueChange = (tIdx, rIdx, newVal, skipMarkDirty = false) => {
     if (!skipMarkDirty) {
@@ -1130,6 +1138,7 @@ export default function ReportEntryView({
     const currentReg = regRef.current;
     const currentTests = testsRef.current;
     if (!currentReg || !currentTests?.length) return null;
+    if(currentReg.was_sent||['VERIFIED','APPROVED','FINAL','RELEASED','SENT','DISPATCHED'].includes(currentReg.report_status))return currentReg;
     if (saveVersionRef.current === lastSavedVersionRef.current && !expandAll) return currentReg;
 
     const reqVer = saveVersionRef.current;
@@ -1154,14 +1163,14 @@ export default function ReportEntryView({
               ref_range: r.ref_range, ...(isUnconfiguredDraft(r) ? {flag_override:''} : {})
             }))
           })),
-          verify_all: false,
+          revision:currentReg.revision,verify_all: false,
           verified_by: settings?.pathologist_name,
           sample_collected_at: currentReg.sample_collected_at,
           sample_received_at: currentReg.sample_received_at,
           reported_at: currentReg.reported_at
         }
       });
-      if (saveVersionRef.current === reqVer) {
+      if (regRef.current?.id===currentReg.id && saveVersionRef.current === reqVer) {
         lastSavedVersionRef.current = reqVer;
         setAutoSaveStatus('saved');
         setReg(prev => prev ? {
@@ -1177,7 +1186,8 @@ export default function ReportEntryView({
       }
       onSaved?.(updated);
       return updated;
-    } catch {
+    } catch (e) {
+      setMessage('Error saving draft · '+e.message);
       setAutoSaveStatus('error');
       return null;
     }
@@ -1185,13 +1195,13 @@ export default function ReportEntryView({
 
   // Automatic background save 700ms after any result/interpretation edit
   useEffect(() => {
-    if (!reg || changeTick === 0 || cc.auto_save_drafts === false) return;
+    if (saving || !reg || changeTick === 0 || cc.auto_save_drafts === false) return;
     if (saveVersionRef.current === lastSavedVersionRef.current) return;
     const timer = setTimeout(() => {
       persistDraftSilently({ expandAll: false });
     }, Number(cc.draft_delay) || 700);
     return () => clearTimeout(timer);
-  }, [changeTick, reg?.id, cc.auto_save_drafts,cc.draft_delay]);
+  }, [saving,changeTick, reg?.id, cc.auto_save_drafts,cc.draft_delay]);
 
   const getNowTimestamp = () => {
     const d = new Date();
@@ -1203,7 +1213,9 @@ export default function ReportEntryView({
     return `${y}-${m}-${day} ${hh}:${mm}`;
   };
 
+  const released=reg?.was_sent||['VERIFIED','APPROVED','FINAL','RELEASED','SENT','DISPATCHED'].includes(reg?.report_status);
   const updateRegTimestamp = (field, val) => {
+    if(released)return;
     setReg(prev => {
       if (!prev) return prev;
       const next = { ...prev, [field]: val };
@@ -1235,7 +1247,7 @@ export default function ReportEntryView({
         fetch(`/api/registrations/${currentReg.id}/reports`, {
           method: 'PUT',
           keepalive: true,
-          headers: { 'Content-Type': 'application/json' },
+          headers: { 'Content-Type': 'application/json','x-lims-user-id':String(currentUser?.id||'') },
           body: JSON.stringify({
             tests: prepared.map(t => ({
               id: t.id,
@@ -1243,7 +1255,7 @@ export default function ReportEntryView({
               verify: t.result_status === 'VERIFIED',
               results: t.results
             })),
-            verify_all: false,
+            revision:currentReg.revision,verify_all: false,
             sample_collected_at: currentReg.sample_collected_at,
             sample_received_at: currentReg.sample_received_at,
             reported_at: currentReg.reported_at
@@ -1257,6 +1269,7 @@ export default function ReportEntryView({
 
   const handleSave = async (verifyAll = false, skipDiffCheck = false) => {
     if (!reg) return;
+    if(released)return;
     const reqVer = saveVersionRef.current;
     const preparedTests = prepareTestsWithShorthand(tests, reg, false);
     if(verifyAll){
@@ -1295,7 +1308,7 @@ export default function ReportEntryView({
               ref_range: r.ref_range, ...(isUnconfiguredDraft(r) ? {flag_override:''} : {})
             }))
           })),
-          verify_all: verifyAll,
+          revision:reg.revision,verify_all: verifyAll,
           verified_by: settings?.pathologist_name,
           sample_collected_at: reg.sample_collected_at,
           sample_received_at: reg.sample_received_at,
@@ -1571,7 +1584,7 @@ export default function ReportEntryView({
                     }
                     handleSave(true);
                   }}
-                  id="verify-visit" disabled={saving || !canVerify}
+                  id="verify-visit" disabled={saving || !canVerify || released || autoSaveStatus==='saving'}
                   title={canVerify ? 'Verify & Sign Report' : 'Verification access restricted by Admin'}
                   className="px-3 py-1.5 bg-teal-600 hover:bg-teal-700 disabled:opacity-50 text-white rounded-lg text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
                 >
@@ -1612,7 +1625,7 @@ export default function ReportEntryView({
                 </button>
                 <button
                   type="button"
-                  onClick={() => onWipeReport?.(reg, null, (updated) => {
+                  disabled={released||!!reg.revision||tests.some(t=>t.verified_at)} onClick={() => onWipeReport?.(reg, null, (updated) => {
                     confirmedExtremeRef.current.clear();
                     setReg(updated);
                     setTests(updated.tests || []);
@@ -1626,7 +1639,7 @@ export default function ReportEntryView({
                 </button>
                 <button
                   type="button"
-                  onClick={() => onDeleteEntry?.(reg, () => {
+                  disabled={!!reg.revision} onClick={() => onDeleteEntry?.(reg, () => {
                     setReg(null);
                     setTests([]);
                     onBack?.();
@@ -1651,13 +1664,17 @@ export default function ReportEntryView({
               </div>
             )}
 
-            <VisitStrip reg={reg} tests={tests} history={history} setHistory={setHistory} full={focusMode} setFull={setFocusMode} selected={selectedPanel} setSelected={setSelectedPanel} saving={saving} save={()=>persistDraftSilently({expandAll:true})}/>
+            <VisitStrip key={reg.id} canVerify={canVerify} amended={updated=>{
+              dirtyFieldsRef.current.clear();confirmedExtremeRef.current.clear();
+              saveVersionRef.current=0;lastSavedVersionRef.current=0;setAutoSaveStatus('idle');
+              setReg(updated);setTests(updated.tests);setMessage('Original preserved. Edit the results and verify again.');onSaved?.(updated);
+            }} reg={reg} tests={tests} history={history} setHistory={setHistory} full={focusMode} setFull={setFocusMode} selected={selectedPanel} setSelected={setSelectedPanel} saving={saving||['pending','saving','error'].includes(autoSaveStatus)} save={()=>persistDraftSilently({expandAll:true})}/>
             {/* Tests Parameter Entry Cards */}
             {tests.map((t, tIdx) => {
               const countRow = t.results?.find(r => /^(platelet (count|cnt\.?)|platelets?|plt)$/i.test(r.parameter_name.trim()));
               const suggestedPlt = countRow ? plateletSuggestion({ ...countRow, result_value: expandShorthandValue(countRow, countRow.result_value) }, reg.gender, reg.age, reg.age_unit) : '';
               const layout = t.cbcLayout;
-              const locked = Boolean(layout?.locked||['VERIFIED','APPROVED'].includes(t.result_status)||reg.report_sent_at);
+              const locked = Boolean(released||(reg.revision_pending&&!canVerify)||layout?.locked||['VERIFIED','APPROVED'].includes(t.result_status)||reg.report_sent_at);
               const isCbcCompact = Boolean(layout) || /^CBC/i.test(t.test_code || t.test_name) && (t.results || []).some(r => r.section_name === 'BLOOD COUNTS & INDICES');
               const isUrineCompact = /^URINE/i.test(t.test_code || '') && (t.results || []).some(r => r.section_name === 'PHYSICAL EXAMINATION');
 
@@ -1692,7 +1709,7 @@ export default function ReportEntryView({
                     const setBg = (nextAbo, nextRh) => handleValueChange(tIdx, rIdx, [nextAbo, nextRh].filter(Boolean).join(' '));
                     return (
                       <div key={r.id} data-param-id={r.parameter_id || ''} className="flex items-center justify-between gap-1 py-1 px-2 border-b border-slate-100 last:border-b-0 hover:bg-slate-50">
-                        <span className="text-[11px] font-medium text-slate-800 flex-1 min-w-0 leading-tight">{r.parameter_name}</span>
+                        <span className="text-[11px] font-medium text-slate-800 flex-1 min-w-0 leading-tight">{r.parameter_name}<Previous row={r} history={history}/></span>
                         <div className="flex items-center gap-1 shrink-0">
                           <select
                             value={abo}
@@ -1720,7 +1737,7 @@ export default function ReportEntryView({
                   }
                   if (r.input_type==='select' && r.options) return (
                     <label key={r.id} data-param-id={r.parameter_id} className="flex items-center justify-between gap-2 border-b border-slate-100 px-2 py-1 text-xs">
-                      {r.parameter_name}
+                      <span>{r.parameter_name}<Previous row={r} history={history}/></span>
                       <select className="w-1/2 border rounded p-1" value={r.result_value || ''} data-t-idx={tIdx} data-r-idx={rIdx}
                         onChange={e=>handleValueChange(tIdx,rIdx,e.target.value)}>
                         <option value=""></option>
@@ -2115,7 +2132,7 @@ export default function ReportEntryView({
                   return (
                     <div key={r.id} data-param-id={r.parameter_id || ''} className="flex items-center justify-between gap-1.5 py-1 px-2 border-b border-slate-100 last:border-b-0 hover:bg-slate-50">
                       <span className="text-[11px] font-medium text-slate-800 flex-1 min-w-0 leading-tight" title={r.parameter_name}>
-                        {r.parameter_name}
+                        {r.parameter_name}<Previous row={r} history={history}/>
                       </span>
                       <TypableSearchCombo
                         value={curVal}
@@ -2246,7 +2263,7 @@ export default function ReportEntryView({
                     </button>
                     <button
                       type="button"
-                      onClick={() => onWipeReport?.(reg, t, (updated) => {
+                      disabled={locked||!!reg.revision||tests.some(x=>x.verified_at)} onClick={() => onWipeReport?.(reg, t, (updated) => {
                         confirmedExtremeRef.current.clear();
                         setReg(updated);
                         setTests(updated.tests || []);
@@ -2261,7 +2278,7 @@ export default function ReportEntryView({
                     {tests.length > 1 && (
                       <button
                         type="button"
-                        onClick={() => onDeleteTestReport?.(reg, t, (updated) => {
+                        disabled={locked||!!reg.revision} onClick={() => onDeleteTestReport?.(reg, t, (updated) => {
                           setReg(updated);
                           setTests(updated.tests || []);
                           setMessage(`Deleted ${t.test_name} report & updated bill.`);
