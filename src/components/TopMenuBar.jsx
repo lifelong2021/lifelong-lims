@@ -1,3 +1,5 @@
+import {utilities} from './UtilityTools.jsx';
+import {reportNames} from './ReportCentre.jsx';
 import React, { useState, useRef, useEffect } from 'react';
 import {
   UserPlus, FileEdit, TestTube2, Stethoscope, Building2,
@@ -7,7 +9,7 @@ import {
   Sliders, Download, KeyRound
 } from 'lucide-react';
 
-export default function TopMenuBar({ desktopKeys,
+export default function TopMenuBar({ desktopKeys,onTool,onReport,
   activeView,
   onNavigate,
   onLocatePatient,
@@ -96,7 +98,8 @@ export default function TopMenuBar({ desktopKeys,
         { code: '9', label: 'Income Expense Report', shortcut: 'F11', icon: Wallet, action: () => onNavigate('income-expense') },
         { divider: true },
         { code: 'A', label: 'Pending Worklist / Worksheet', icon: ClipboardCheck, action: () => onNavigate('pending-worklist') },
-        { code: 'B', label: 'Verified / Approved Reports', icon: Activity, action: () => onNavigate('verified-worklist') }
+        { code: 'B', label: 'Verified / Approved Reports', icon: Activity, action: () => onNavigate('verified-worklist') },
+        {divider:true},...reportNames.map((label,i)=>({code:'R'+(i+1),label,icon:FileText,action:()=>onReport(label)}))
       ]
     },
     {
@@ -117,6 +120,7 @@ export default function TopMenuBar({ desktopKeys,
         { code: '9', label: showRightPanel ? 'Hide Shortcuts Sidebar' : 'Show Shortcuts Sidebar', icon: Wrench, action: () => onToggleRightPanel?.() },
         { code: 'A', label: 'Refresh All Records', icon: RefreshCw, action: () => onRefreshAll?.() },
         { divider: true },
+        ...utilities.map((label,i)=>({code:'U'+(i+1),label,icon:Wrench,action:()=>onTool(label)})),{divider:true},
         { code: 'Y', label: `Log Off ${operatorName} (${operatorRole})`, icon: LogOut, action: () => onLockOperator?.() }
       ]
     }
@@ -187,7 +191,7 @@ export default function TopMenuBar({ desktopKeys,
                 {isOpen && (
                   <div
                     data-testid={`menu-dropdown-${menu.id}`}
-                    className="absolute left-0 top-full mt-1 w-72 bg-white text-slate-800 rounded-lg shadow-2xl border border-slate-300 py-1.5 z-50"
+                    className="absolute left-0 top-full mt-1 w-72 max-h-[78vh] overflow-y-auto bg-white text-slate-800 rounded-lg shadow-2xl border border-slate-300 py-1.5 z-50"
                   >
                     {menu.items.map((item, idx) => {
                       if (item.divider) {

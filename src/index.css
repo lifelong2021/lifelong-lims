@@ -137,3 +137,19 @@
 .patients button:disabled{opacity:.5;cursor:default}
 .patients :is(th,td){padding:10px;border-bottom:1px solid #e5edf4}
 .patients tbody tr:hover{background:#effafa}
+
+.ll-panel{background:white;padding:20px;display:flex;flex-direction:column;gap:14px;color:#16334a;font-size:13px}
+.ll-panel h2{font-weight:750;font-size:18px;margin-right:auto}
+.ll-panel h3,.ll-panel h1{font-weight:700;margin-bottom:8px}
+.ll-panel p,.ll-form label{color:#465c72}
+.ll-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding:12px;background:#f3f7fb;border-radius:10px;font-size:12px}
+.ll-form label{display:grid;gap:5px;min-width:0}
+.ll-form input,.ll-form select,.ll-panel>input,.ll-panel button{background:white;border:1px solid #cad6e0;border-radius:7px;padding:8px;min-width:0;color:#16334a}
+.ll-panel button{cursor:pointer;font-weight:600}
+.ll-panel button.primary{color:white;background:#08766e}
+.ll-panel button:disabled{opacity:.5;cursor:default}
+.ll-actions{display:flex;gap:8px;align-items:center;justify-content:flex-end;flex-wrap:wrap}
+.ll-panel article{padding:18px;border:1px solid #d4e2ec;border-radius:8px;overflow-wrap:anywhere}
+.ll-panel table{width:100%;font-size:12px;text-align:left}
+.ll-panel th,.ll-panel td{padding:8px;border-bottom:1px solid #d6e0eb}
+.ll-panel th{background:#eff5fa;position:sticky;top:0}

@@ -1,3 +1,5 @@
+import {records} from './records.js';
+import {numbering} from './labNumbers.js';
 import {operations} from './operations.js';
 import { practicePanels } from './practicePanels.js';
 import { importMasters } from './practiceMasters.js';
@@ -153,16 +155,9 @@ function nowTime() {
   return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 }
 
-function generateNextLabAndBarcode() {
-  const year = new Date().getFullYear();
-  const row = db.prepare('SELECT MAX(id) as maxId FROM registrations').get();
-  const nextNum = (row?.maxId || 0) + 1;
-  const padded = String(nextNum).padStart(4, '0');
-  return {
-    lab_no: `LAB-${year}-${padded}`,
-    barcode: `BC${String(year).slice(-2)}${padded}`
-  };
-}
+records(app,db,resolveActor);
+const sequence=numbering(db,app,resolveActor,nowDate);
+
 
 function getLinkedChildTests(profileTestId) {
   return db.prepare(`
@@ -931,9 +926,7 @@ app.get('/api/registrations', (req, res) => {
   res.json(rows);
 });
 
-app.get('/api/registrations/next-numbers', (_req, res) => {
-  res.json(generateNextLabAndBarcode());
-});
+
 
 app.get('/api/registrations/lookup/:code', (req, res) => {
   const code = req.params.code.trim();
@@ -965,6 +958,7 @@ app.post('/api/registrations', (req, res) => {
     if (dupLab) {
       throw new Error(`Lab ID "${rawLabNo}" already exists. Please enter a unique Lab ID.`);
     }
+    if(sequence.taken.get(0,rawLabNo,rawLabNo))throw Error('Lab ID or barcode already exists.');
     const lab_no = rawLabNo;
     let barcode = String(b.barcode || '').trim() || rawLabNo;
     const dupBarcode = db.prepare('SELECT id FROM registrations WHERE upper(barcode) = upper(?)').get(barcode);
@@ -972,8 +966,9 @@ app.post('/api/registrations', (req, res) => {
       if (b.barcode && String(b.barcode).trim()) {
         throw new Error(`Barcode "${barcode}" already exists. Please enter a unique Barcode.`);
       }
-      barcode = generateNextLabAndBarcode().barcode;
+      barcode = sequence.next().barcode;
     }
+    if(sequence.taken.get(0,barcode,barcode))throw Error('Barcode or Lab ID already exists.');
     const reg_date = b.reg_date || nowDate();
     const reg_time = b.reg_time || nowTime();
 
@@ -1038,6 +1033,7 @@ app.post('/api/registrations', (req, res) => {
     );
 
     const regId = regInfo.lastInsertRowid;
+    sequence.advance(reg_date,lab_no);
 
     if (paid_amount > 0) {
       db.prepare(`
@@ -1204,11 +1200,13 @@ app.put('/api/registrations/:id', (req, res) => {
     if (!nextLabNo) {
       throw new Error('Lab ID cannot be empty.');
     }
+    if(nextLabNo!==existing.lab_no||(b.reg_date&&b.reg_date!==existing.reg_date))throw Error('Use Change Lab ID / Date to correct the visit.');
     const dupLab = db.prepare('SELECT id FROM registrations WHERE upper(lab_no) = upper(?) AND id != ?').get(nextLabNo, regId);
     if (dupLab) {
       throw new Error(`Lab ID "${nextLabNo}" already exists. Please enter a unique Lab ID.`);
     }
     const nextBarcode = String(b.barcode ?? existing.barcode).trim() || nextLabNo;
+    if(sequence.taken.get(regId,nextBarcode,nextBarcode))throw Error('Barcode or Lab ID already exists.');
     const dupBar = db.prepare('SELECT id FROM registrations WHERE upper(barcode) = upper(?) AND id != ?').get(nextBarcode, regId);
     if (dupBar) {
       throw new Error(`Barcode "${nextBarcode}" already exists. Please enter a unique Barcode.`);
@@ -2183,6 +2181,8 @@ app.put('/api/control-center', (req, res) => {
   let existingCfg = {};
   try { existingCfg = JSON.parse(row?.control_center_config || '{}'); } catch { existingCfg = {}; }
   const mergedCfg = { ...DEFAULT_CONTROL_CENTER_CONFIG, ...existingCfg, ...(config || {}) };
+  const override=String(req.body.next_lab_id||'').trim();
+  try{sequence.configure(mergedCfg,override)}catch(e){return res.status(400).json({error:e.message})}
   if (mergedCfg.report_font_size!=null && !(Number(mergedCfg.report_font_size)>=7.5 && Number(mergedCfg.report_font_size)<=10.5))
     return res.status(400).json({error:'Choose a report size between 7.5 and 10.5 pt.'});
   const nextHash = new_control_password && String(new_control_password).trim()
@@ -2214,6 +2214,7 @@ app.put('/api/control-center', (req, res) => {
     nextBottomMm,
     nextCondPage
   );
+  if(override)sequence.override(override);
   const updated = db.prepare('SELECT * FROM lab_settings WHERE id = 1').get();
   res.json(formatSettingsResponse(updated));
 });

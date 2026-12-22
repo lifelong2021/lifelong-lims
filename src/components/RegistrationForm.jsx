@@ -1,3 +1,4 @@
+import ChangeNumber from './ChangeNumber.jsx';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   UserPlus, Search, Trash2, Save, Receipt, Barcode, Check, AlertTriangle, Building2, ArrowLeft, ChevronDown
@@ -17,7 +18,7 @@ export default function RegistrationForm({
   onSaved,
   onDeleteEntry,
   onCancel,
-  onSelectEditId
+  onSelectEditId,onRefresh
 }) {
   const cc = settings?.control_center_config || {};
   const canEditRates = cc.allow_rate_editing !== false || currentUser?.role === 'ADMIN' || Boolean(currentUser?.permissions?.can_edit_billing);
@@ -201,12 +202,15 @@ export default function RegistrationForm({
   const matches=registrationsList.filter(x=>x.id!==editId && ((phoneKey.length===10&&String(x.phone||'').replace(/\D/g,'')===phoneKey)||
     (form.patient_name?.trim().length>=4 && x.patient_name.toLowerCase().trim()===form.patient_name.trim().toLowerCase())));
   const sampleGroups=[...new Set(form.tests.map(t=>t.sample_type||'Not specified'))];
-  const nextNumber=async(force=false)=>{
-    try{const next=await apiFetch('/registrations/next-numbers');
-      setForm(f=>!force&&(f.lab_no||f.barcode)?f:{...f,lab_no:next.lab_no,barcode:next.barcode});
+  const [changeId,setChangeId]=useState(false);
+  const manualNumber=useRef(false),requestNo=useRef(0);
+  const nextNumber=async(force=false,date=form.reg_date)=>{const token=++requestNo.current;
+    try{const next=await apiFetch('/registrations/next-numbers?date='+encodeURIComponent(date));
+      if(token!==requestNo.current||manualNumber.current)return;
+      setForm(f=>!force&&(f.lab_no||f.barcode)?f:{...f,lab_no:next.lab_no,barcode:barcodeTouched?f.barcode:next.barcode});
     }catch(e){setError(e.message)}
   };
-  useEffect(()=>{if(!editId&&cc.auto_lab_id!==false)nextNumber()},[editId]);
+  useEffect(()=>{manualNumber.current=false;if(!editId&&cc.auto_lab_id!==false)nextNumber(true,todayISO())},[editId,cc.lab_mode,cc.day_first,cc.auto_lab_id]);
   useEffect(()=>{const fn=e=>{if(e.ctrlKey&&e.key.toLowerCase()==='s'&&!saving&&!document.querySelector('[data-modal=true]')){e.preventDefault();handleSubmit('none')}};
     window.addEventListener('keydown',fn);return ()=>window.removeEventListener('keydown',fn)});
   const departments = useMemo(() => {
@@ -390,6 +394,7 @@ export default function RegistrationForm({
   };
 
   const handleFormEnterCapture = (e) => {
+    if(e.target.closest('dialog'))return;
     if (e.key !== 'Enter') return;
     const el = e.target;
     if (!el || el === doctorInputRef.current || el === testSearchInputRef.current) return;
@@ -548,6 +553,7 @@ export default function RegistrationForm({
       localStorage.setItem('lims.recentTests',JSON.stringify(ordered));setRecent(ordered);
       onSaved(saved, postAction);
     } catch (e) {
+      if(/already exists/i.test(e.message))alert(e.message);
       setError(e.message);
     } finally {
       setSaving(false);
@@ -575,7 +581,7 @@ export default function RegistrationForm({
             </h2>
             <p className="text-[11px] text-slate-500">
               {isEdit
-                ? 'Modify Lab ID, tests, patient info, discount (Less By) or save updated bill. Entered test results are preserved.'
+                ? 'Use Change Lab ID / Date for corrections. Edit tests, patient info, discount (Less By) or save updated bill. Entered test results are preserved.'
                 : 'Enter or Tab moves forward · Shift + Enter moves back · Ctrl + S saves'}
             </p>
           </div>
@@ -583,6 +589,13 @@ export default function RegistrationForm({
 
         {/* If user entered Edit Registration from Menu/F3, let them pick any registration right here */}
         <div className="flex items-center gap-3">
+          <button type="button" className="rounded-lg bg-teal-700 text-white text-xs px-3 py-2" onClick={()=>setChangeId(true)}>Change Lab ID / Date</button>
+          {changeId&&<ChangeNumber rows={registrationsList} selected={registrationsList.find(x=>x.id===editId)} close={()=>setChangeId(false)} done={r=>{
+            setChangeId(false);onRefresh?.();
+            if(r.id===editId)setForm(f=>({...f,lab_no:r.lab_no,reg_date:r.reg_date}));
+            else if(!editId&&cc.auto_lab_id!==false)nextNumber(true);
+            alert('Saved Lab ID '+r.lab_no);
+          }}/>}
           {registrationsList.length > 0 && (
             <div className="flex items-center gap-1.5">
               <span className="text-[11px] text-slate-500 font-medium">Load Existing:</span>
@@ -644,9 +657,10 @@ export default function RegistrationForm({
                     data-reg-nav="true"
                     data-testid="reg-lab-no-input"
                     autoFocus={!isEdit}
-                    value={form.lab_no}
+                    readOnly={isEdit} value={form.lab_no}
                     onChange={e => {
                       const val = e.target.value;
+                      manualNumber.current=true;
                       setForm(f => ({
                         ...f,
                         lab_no: val,
@@ -834,9 +848,10 @@ export default function RegistrationForm({
                 <input
                   type="date"
                   data-reg-nav="true"
-                  value={form.reg_date}
+                  readOnly={isEdit} value={form.reg_date}
                   onChange={e => {
                     const nextDate = e.target.value;
+                    if(nextDate&&!isEdit&&cc.lab_mode==='daily'&&cc.auto_lab_id!==false)nextNumber(true,nextDate);
                     setForm(f => {
                       const nextTs = `${nextDate} ${f.reg_time || ''}`.trim();
                       return {

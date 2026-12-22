@@ -1,3 +1,5 @@
+import UtilityTools from './components/UtilityTools.jsx';
+import ReportCentre from './components/ReportCentre.jsx';
 import PatientMaster from './components/PatientMaster.jsx';
 import VisitPicker from './components/VisitPicker';
 import Operations from './components/Operations.jsx';
@@ -257,6 +259,7 @@ export default function App() {
     setActiveView(view);
   }, [selectedEditRegId, selectedReportRegId, registrations, hasPerm]);
 
+  const [tool,setTool]=useState(''),[report,setReport]=useState('');
   const [picker,setPicker]=useState(null);
   const handleOpenPrintForLatest=useCallback(mode=>{setPicker({mode});refreshAll()},[refreshAll]);
   const openChosenVisit=r=>{
@@ -317,6 +320,7 @@ export default function App() {
   // Global F1-F12 Shortcuts + Esc returns to Main Screen (F8 inside Report Entry is handled by ReportEntryView for Parameter Settings)
   useEffect(() => {
     const onKeyDown = (e) => {
+      if(tool){if(e.key==='Escape'&&tool==='Alarm timer')setTool('');return}
       if (document.querySelector('[aria-label="Parameter settings"]')) return;
       if (e.key === 'Escape') {
         if (e.defaultPrevented) return;
@@ -370,7 +374,7 @@ export default function App() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [activeView,currentUser,settings,handleOpenPrintForLatest,handleOpenWhatsAppForLatest,handleNavigate, confirmAction, controlCenterOpen, deletePickerOpen, whatsappModal, printModal, dueModalRegId, analyzerModalOpen, handleNavigate, handleOpenPrintForLatest]);
+  }, [tool,activeView,currentUser,settings,handleOpenPrintForLatest,handleOpenWhatsAppForLatest,handleNavigate, confirmAction, controlCenterOpen, deletePickerOpen, whatsappModal, printModal, dueModalRegId, analyzerModalOpen, handleNavigate, handleOpenPrintForLatest]);
 
   const handleQuickBarcodeLookup = async (code) => {
     try {
@@ -430,7 +434,8 @@ export default function App() {
   return (
     <div data-density={settings?.control_center_config?.ui_density || 'standard'} data-contrast={settings?.control_center_config?.high_contrast ? 'high':'normal'} className="lims-shell h-screen flex flex-col overflow-hidden bg-slate-100">
       {/* Top Bar with Structured LIMS Menus */}
-      <TopMenuBar desktopKeys={settings?.control_center_config?.desk_shortcuts!==false}
+      <UtilityTools name={tool} admin={currentUser.role==='ADMIN'} rows={registrations} settings={settings} close={()=>setTool('')}/>
+      <TopMenuBar onTool={name=>{refreshAll();setTool(name)}} onReport={name=>{refreshAll();setReport(name);setActiveView('report-centre')}} desktopKeys={settings?.control_center_config?.desk_shortcuts!==false}
         activeView={activeView}
         onNavigate={handleNavigate}
         onLocatePatient={handleLocatePatient}
@@ -481,6 +486,7 @@ export default function App() {
       {/* Main Content + Right Side Shortcuts Control Centre */}
       <div className="flex-1 flex overflow-hidden">
         <main className="flex-1 overflow-y-auto">
+          {activeView==='report-centre'&&<ReportCentre key={report} initial={report} rows={registrations} admin={currentUser.role==='ADMIN'}/>}
           {activeView==='operations' && <Operations user={currentUser} registrations={registrations} onRefresh={refreshAll}/>}
           {activeView==='patient-master'&&<PatientMaster rows={registrations} admin={currentUser?.role==='ADMIN'} refresh={refreshAll} edit={id=>{setSelectedEditRegId(id);setActiveView('edit-reg')}} report={id=>{setSelectedReportRegId(id);setActiveView('report-entry')}}/>}
           {isDashboardView && (
@@ -520,7 +526,7 @@ export default function App() {
           )}
 
           {(activeView === 'new-reg' || activeView === 'edit-reg') && (
-            <RegistrationForm
+            <RegistrationForm onRefresh={refreshAll}
               editId={activeView === 'edit-reg' ? selectedEditRegId : null}
               testsMaster={testsMaster}
               doctorsMaster={doctorsMaster}

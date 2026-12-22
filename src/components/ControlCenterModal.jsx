@@ -49,6 +49,7 @@ export default function ControlCenterModal({
   const hasAccess = currentUser?.role === 'ADMIN' || Boolean(currentUser?.permissions?.can_control_center);
 
   const [find,setFind]=useState('');
+  const [nextLab,setNextLab]=useState('');
   const [tab, setTab] = useState('registration');
   const [cfg, setCfg] = useState(() => ({ ...DEFAULT_CFG, ...(settings?.control_center_config || {}) }));
   const [sig1, setSig1] = useState(settings?.pathologist_name || '');
@@ -117,7 +118,7 @@ export default function ControlCenterModal({
         body: {
           control_password: verifiedPwd,
           new_control_password: newCcPwd.trim(),
-          config: cfg,
+          config: cfg,next_lab_id:cfg.lab_mode==='daily'?'':nextLab,
           settings_patch: {
             pathologist_name: sig1,
             pathologist_qual: sig2,
@@ -134,6 +135,7 @@ export default function ControlCenterModal({
         setUnlockPwd(newCcPwd.trim());
         setNewCcPwd('');
       }
+      setNextLab('');
       onSaved?.(updated);
       setInfoMsg('Control Center settings saved & applied live!');
     } catch (err) {
@@ -244,6 +246,8 @@ export default function ControlCenterModal({
 
               {tab==='fonts'&&<FontSettings cfg={cfg} setField={setField} unlocked={unlocked}/>}
               {tab==='storage'&&<DesktopSettings unlocked={unlocked} practice={settings?.practice}/>}
+              {tab==='registration'&&<fieldset className="ll-form" disabled={!unlocked}><label>Lab ID numbering<select value={cfg.lab_mode||'continuous'} onChange={e=>setField('lab_mode',e.target.value)}><option value="continuous">Continue across dates</option><option value="daily">Restart every day</option></select></label>
+              {cfg.lab_mode==='daily'?<label>Daily first number<input value={cfg.day_first??'0001'} onChange={e=>setField('day_first',e.target.value)}/>Date prefix keeps IDs unique · YYYYMMDD-0001</label>:<label>Set next Lab ID once<input placeholder="Leave blank to continue" value={nextLab} onChange={e=>setNextLab(e.target.value.trim())}/>Saving 8801 suggests 8802 next, even tomorrow.</label>}</fieldset>}
               {tab==='registration'&&<CheckItem k="auto_lab_id" label="Suggest the next lab ID and barcode" sub="Both can be edited before saving."/>}
               {tab==='report-print'&&<CheckItem k="show_methods" label="Show methods on reports"/>}
               {tab==='workspace'&&<CheckItem k="desk_shortcuts" label="Desktop shortcuts" sub="F3 search · F5 refresh · F6 print menu · F7 barcode · F8 parameter settings in results · F9 review verification · F10 WhatsApp · F12 Control Centre. Turn off for legacy keys."/>}

@@ -59,6 +59,8 @@ try {
   await id('menu-dropdown-utility').getByText(/Control Center/).first().click();
   await id('cc-password-input').fill(password);
   await id('cc-unlock-btn').click();
+  await page.getByLabel(/Lab ID numbering/).selectOption('continuous');
+  await page.getByPlaceholder('Leave blank to continue').fill('8801');
   await id('cc-tab-fonts').click();
   await page.getByText('Report typography',{exact:true}).waitFor();
   await id('cc-tab-workspace').click();
@@ -70,6 +72,17 @@ try {
   await page.keyboard.press('Escape');
   await id('cc-tab-workspace').waitFor({state:'hidden'});
   console.log('Workspace settings saved and applied');
+  for(const label of ['Scan / attach documents','Camp data','Blood group card','Salary slip','Experience certificate','About us']){
+    await id('menu-trigger-utility').click();
+    await id('menu-dropdown-utility').getByText(label,{exact:true}).click();
+    const modal=page.getByRole('dialog',{name:label});await modal.waitFor();
+    await modal.getByRole('button',{name:'Close',exact:true}).click();
+  }
+  await id('menu-trigger-reports').click();
+  await id('menu-dropdown-reports').getByText('Revenue report',{exact:true}).click();
+  await page.getByRole('heading',{name:'Report centre'}).waitFor();
+  await page.keyboard.press('Escape');
+  await id('dashboard-search-input').waitFor();
   const old = db.prepare("SELECT * FROM registration_tests WHERE test_code='CBC' AND result_status='VERIFIED' LIMIT 1").get();
   assert.ok(old);
   const base='http://127.0.0.1:'+server.address().port+'/api/';
@@ -81,6 +94,10 @@ try {
   assert.deepEqual(snapshot(),before);
   console.log('Verified CBC snapshot preserved');
   await page.keyboard.press('F1');
+  await page.waitForFunction(()=>document.querySelector('[data-testid="reg-lab-no-input"]')?.value==='8801');
+  await page.getByRole('button',{name:'Change Lab ID / Date'}).click();
+  await page.getByRole('dialog',{name:'Change Lab ID'}).waitFor();
+  await page.keyboard.press('Escape');
   await id('reg-patient-name-input').fill('TRAINING VISIT');
   await id('reg-age-input').fill('34');
   await id('reg-lab-no-input').fill('84597');
