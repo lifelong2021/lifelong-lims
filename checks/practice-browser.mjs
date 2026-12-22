@@ -231,7 +231,7 @@ try {
   for(const n of [1,7,24]) await id('barcode-slot-'+n).click();
   await page.getByText(/3 selected · overrides/).waitFor();
   console.log('Scattered labels selected');
-  const download = async () => {
+  const download = async (partial=false) => {
     await page.getByAltText('PDF Page 1',{exact:true}).waitFor();
     await page.getByAltText('PDF Page 1',{exact:true}).evaluate(img=>img.decode());
     assert.equal(await page.locator('iframe[title="Print Frame"]').count(),0);
@@ -240,8 +240,9 @@ try {
     const file = await pending;
     const bytes = await readFile(await file.path());
     assert.equal(bytes.subarray(0,5).toString(),'%PDF-');
-    assert.match(file.suggestedFilename(), /^Practice_/);
+    assert.match(file.suggestedFilename(), partial?/^Partial_Practice_/:/^Practice_/);
     const pdf = bytes.toString('latin1');
+    if(partial){assert.ok(pdf.includes('PARTIAL REPORT'));assert.ok(!pdf.includes('Hemoglobin'))}
     assert.ok(!pdf.includes('PRACTICE ONLY') && !pdf.includes('TRAINING ONLY'));
     assert.ok(pdf.includes('Practice database'));
     if (file.suggestedFilename().includes('_Report')) {
@@ -261,15 +262,29 @@ try {
   assert.ok(plain>0 && branded===plain+1, 'Expected one final letterhead attachment. Plain '+plain+' branded '+branded);
   console.log('Barcode PDF, plain PDF and letterhead appendix checked');
   await page.getByLabel('Close preview').click();
-  const example=async lab=>{
-    const resp=await fetch(base+'registrations',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({lab_no:lab,patient_name:'HISTORY CHECK',age:35,gender:'Female',phone:'9000000088',tests:[{test_id:thyroidId,price:100}]})});
+  page.once('dialog',d=>d.accept());
+  const partialSaved=page.waitForResponse(r=>r.url().endsWith('/registrations/'+visit.id+'/reports')&&r.request().method()==='PUT'&&r.request().postDataJSON().tests.some(t=>t.verify));
+  await page.getByRole('button',{name:'Verify this test',exact:true}).last().click();
+  const partialVisit=await (await partialSaved).json();
+  assert.equal(partialVisit.tests.filter(t=>t.result_status==='VERIFIED').length,1);
+  await page.getByText('Partial PDF · verified only').click();
+  await page.getByRole('dialog',{name:'Report preview'}).waitFor();
+  assert.ok((await download(true))>0);
+  await page.getByLabel('Close preview').click();
+  console.log('Partial verification and PDF checked');
+  const example=async (lab,source_visit=null)=>{
+    const resp=await fetch(base+'registrations',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({lab_no:lab,source_visit,patient_name:'HISTORY CHECK',age:35,gender:'Female',phone:'9000000088',tests:[{test_id:thyroidId,price:100}]})});
     assert.ok(resp.ok);return resp.json();
   };
   const earlier=await example('PRIOR01');
   const signed=await put('registrations/'+earlier.id+'/reports',{verify_all:true,tests:[{id:earlier.tests[0].id,results:[{...earlier.tests[0].results[0],result_value:'2.18'}]}]});
   assert.ok(signed.ok);
   db.prepare("update registrations set report_sent_at=CURRENT_TIMESTAMP where id=?").run(earlier.id);
-  await example('CURRENT02');
+  const family=await example('OTHER01');
+  assert.notEqual(family.patient_uid,earlier.patient_uid);
+  assert.deepEqual(await fetch(base+'desk/previous/'+family.id,{headers:{'x-lims-user-id':String(user.id)}}).then(r=>r.json()),[]);
+  const currentVisit=await example('CURRENT02',earlier.id);
+  assert.equal(currentVisit.patient_uid,earlier.patient_uid);
   await page.reload();await id('dashboard-search-input').waitFor();
   await page.keyboard.press('F2');
   await page.getByText('Yes, show earlier reports').click();

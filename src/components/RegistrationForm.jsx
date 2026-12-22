@@ -1,3 +1,4 @@
+import {ageAt} from '../utils/age.js';
 import ChangeNumber from './ChangeNumber.jsx';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
@@ -100,6 +101,7 @@ export default function RegistrationForm({
           const collectedTs = data.sample_collected_at || defaultTs;
           const receivedTs = data.sample_received_at || collectedTs;
           setForm({
+            patient_uid:data.patient_uid,dob:data.dob,local_name:data.local_name,other_doctors:data.other_doctors,home_at:data.home_at,organisation:data.organisation,
             lab_no: data.lab_no,
             barcode: data.barcode,
             reg_date: data.reg_date,
@@ -198,6 +200,7 @@ export default function RegistrationForm({
   const [recent,setRecent]=useState(()=>JSON.parse(localStorage.getItem('lims.recentTests')||'[]'));
   const [quick,setQuick]=useState('All');
   const [lastVisit,setLastVisit]=useState('');
+  useEffect(()=>{const computed=ageAt(form.dob,form.reg_date);if(computed)setForm(f=>({...f,...computed}))},[form.dob,form.reg_date]);
   const phoneKey=String(form.phone||'').replace(/\D/g,'');
   const matches=registrationsList.filter(x=>x.id!==editId && ((phoneKey.length===10&&String(x.phone||'').replace(/\D/g,'')===phoneKey)||
     (form.patient_name?.trim().length>=4 && x.patient_name.toLowerCase().trim()===form.patient_name.trim().toLowerCase())));
@@ -488,6 +491,7 @@ export default function RegistrationForm({
       setError('Lab ID is required. Please enter a Lab ID (e.g. 9865).');
       return;
     }
+    if(form.dob&&!ageAt(form.dob,form.reg_date)){setError('Check date of birth.');return}
     if (!form.patient_name.trim()) {
       setError('Patient Name is required.');
       return;
@@ -566,9 +570,13 @@ export default function RegistrationForm({
 
   return (
     <div ref={formRootRef} onKeyDownCapture={handleFormEnterCapture} className="p-4 space-y-3">
+      <details className="rounded-xl border bg-white p-3 text-sm" open={!!form.source_visit}>
+        <summary className="cursor-pointer font-semibold text-sky-900">{form.patient_uid||'New patient'} · Date of birth, ગુજરાતી નામ, referrals and home collection</summary>
+        <div className="desk-row mt-2">{[['dob','Date of birth','date'],['local_name','ગુજરાતી નામ'],['other_doctors','Additional doctors'],['home_at','Home collection','datetime-local'],['organisation','Company / hospital']].map(([k,label,type])=><label key={k}>{label}{cc['require_'+k]?' *':''}<br/><input type={type||'text'} max={k==='dob'?form.reg_date:undefined} value={form[k]||''} onChange={e=>setForm({...form,[k]:e.target.value})}/></label>)}
+        {form.source_visit&&<button type="button" onClick={()=>setForm({...form,source_visit:null,patient_uid:''})}>Use a separate ID</button>}</div></details>
       {matches.length>0&&!editId&&<div className="desk-row bg-amber-50"><b>Possible previous visit</b>
-        <select aria-label="Choose previous patient" value={lastVisit} onChange={e=>setLastVisit(e.target.value)}><option value="">Check identity before copying</option>{matches.map(x=><option key={x.id} value={x.id}>{x.lab_no} · {x.patient_name} · {x.reg_date} · {x.gender} · Due {formatCurrency(x.due_amount)}</option>)}</select>
-        <button disabled={!lastVisit} onClick={()=>{const p=matches.find(x=>x.id===+lastVisit);if(p)setForm(f=>({...f,title:p.title,patient_name:p.patient_name,gender:p.gender,phone:p.phone,email:p.email,address:p.address,age:''}))}}>Copy contact details</button></div>}
+        <select aria-label="Choose previous patient" value={lastVisit} onChange={e=>setLastVisit(e.target.value)}><option value="">Check identity before copying</option>{matches.map(x=><option key={x.id} value={x.id}>{x.patient_uid} · {x.lab_no} · {x.patient_name} · {x.reg_date} · {x.gender} · Due {formatCurrency(x.due_amount)}</option>)}</select>
+        <button disabled={!lastVisit} onClick={()=>{const p=matches.find(x=>x.id===+lastVisit);if(p)setForm(f=>({...f,source_visit:p.id,patient_uid:p.patient_uid,local_name:p.local_name,dob:p.dob,title:p.title,patient_name:p.patient_name,gender:p.gender,phone:p.phone,email:p.email,address:p.address,age:p.dob?ageAt(p.dob,f.reg_date)?.age:''}))}}>Link returning patient</button><button type="button" disabled={!lastVisit} onClick={()=>{const p=matches.find(x=>x.id===+lastVisit);if(p)setForm({...form,source_visit:null,patient_uid:'',phone:p.phone,address:p.address})}}>Family · copy contact only</button></div>}
       <div className="flex flex-wrap items-center justify-between gap-3 bg-white p-3 rounded-xl border border-slate-200 shadow-2xs">
         <div className="flex items-center gap-2.5">
           <button onClick={onCancel} className="p-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 cursor-pointer">

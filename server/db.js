@@ -91,7 +91,7 @@ export function defaultPermissionsForRole(role) {
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const dbPath = process.env.LIMS_PRACTICE === '1'
-  ? (process.env.LIMS_SMOKE === '1' ? ':memory:' : path.join(__dirname, 'practice.sqlite'))
+  ? (process.env.LIMS_SMOKE === '1' ? ':memory:' : path.join(process.env.LIMS_DATA_DIR||__dirname, 'practice.sqlite'))
   : path.join(__dirname, 'pathology_lims.db');
 
 export const db = new DatabaseSync(dbPath);

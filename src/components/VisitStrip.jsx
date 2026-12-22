@@ -77,10 +77,16 @@ export default function VisitStrip({reg,tests,full,setFull,selected,setSelected,
    </div></MasterDialog>}
  </div>
 }
-export function Previous({row,history}){
+export function deltaReview(row,history,config){
+ const prior=history.find(v=>v.comparable.includes(row.id));
+ const rule=(config?.delta_limits||[]).find(r=>String(r.id)===String(row.parameter_id)&&r.unit===String(row.unit||''));
+ const valid=v=>/^[+-]?(?:\d+(?:\.\d+)?|\.\d+)$/.test(String(v??'').trim());
+ return !!prior&&Number(rule?.limit)>0&&valid(row.result_value)&&valid(prior.result_value)&&Math.abs(+row.result_value-Number(prior.result_value))>=Number(rule.limit);
+}
+export function Previous({row,history,config}){
  const prior=history.find(v=>v.comparable.includes(row.id));
  if(!prior)return null;
  const numeric=v=>/^[+-]?(?:\d+(?:\.\d+)?|\.\d+)$/.test(String(v??'').trim());
  const delta=row.input_type==='number'&&numeric(prior.result_value)&&numeric(row.result_value)?Number((Number(row.result_value)-Number(prior.result_value)).toFixed(4)):null;
- return <small className="block text-sky-800 font-medium whitespace-normal" title={prior.test_name}>Prior {fmt(prior.reg_date)} · {prior.lab_no} · {prior.result_value} {row.unit}{Number.isFinite(delta)?' · Δ '+(delta>0?'+':'')+delta:''}</small>
+ return <small className="block text-sky-800 font-medium whitespace-normal" title={prior.test_name}>{deltaReview(row,history,config)&&<strong className="text-amber-900 bg-amber-100">Review Δ · </strong>}Prior {fmt(prior.reg_date)} · {prior.lab_no} · {prior.result_value} {row.unit}{Number.isFinite(delta)?' · Δ '+(delta>0?'+':'')+delta:''}</small>
 }

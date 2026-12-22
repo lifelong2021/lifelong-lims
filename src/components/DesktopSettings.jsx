@@ -10,7 +10,7 @@ export function DesktopSettings({unlocked,practice}){
  <p>Practice mode creates a snapshot on first use each UTC day. Copies include reports and credentials. Keep this folder private and maintain a separate off-device backup.</p>
  <button type="button" className="primary" disabled={!unlocked||busy} onClick={()=>run(async()=>{const x=await apiFetch('/desk/backups',{method:'POST'});setMsg('Verified '+x.file);await load()})}>Back up and verify now</button>
  <p className="break-all">{data.folder}</p>
- <div className="max-h-32 overflow-auto">{data.files.map(f=><div key={f}>{f}</div>)}</div>
+ <div className="max-h-32 overflow-auto">{data.files.map(f=><div className="flex items-center gap-2 justify-between" key={f}>{f}<button type="button" disabled={busy} onClick={()=>run(async()=>setMsg((await apiFetch('/desk/recovery-test',{method:'POST',body:{file:f}})).message))}>Test restore to copy</button></div>)}</div>
  {practice&&<><h3>Keep my administrator password</h3><p>Set the primary login and Control Centre password together. The new password will persist after a restart. You can change the Control Centre password separately afterwards.</p>
  <form onSubmit={e=>{e.preventDefault();const form=e.currentTarget;const body=Object.fromEntries(new FormData(form));run(async()=>{
  if(body.next!==body.confirm)throw Error('The new passwords differ.');

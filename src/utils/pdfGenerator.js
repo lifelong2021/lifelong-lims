@@ -782,6 +782,7 @@ export function generateLabReportPdf(reg, settings, style = 'letterhead', output
     pageBreakBeforeIds = [],
     reportStatusOverride = ''
   } = pdfOptions || {};
+  if(reg.partial_release&&(!reg.tests.length||reg.tests.some(t=>t.result_status!=='VERIFIED'||!t.verified_at)))throw Error('Partial report contains unverified orders.');
   if(reg.revision_pending)throw Error('Reverify the correction before exporting a report.');
   const effectiveReg = reportStatusOverride ? { ...reg, report_status: reportStatusOverride } : reg;
 
@@ -1426,6 +1427,12 @@ export function generateLabReportPdf(reg, settings, style = 'letterhead', output
     }
   }
 
+  if(reg.partial_release){
+    for(let i=1;i<=doc.getNumberOfPages();i++){
+      doc.setPage(i);doc.setFont('helvetica','bold');doc.setFontSize(9);doc.setTextColor(135,65,10);
+      doc.text('PARTIAL REPORT - VERIFIED TESTS ONLY',105,6,{align:'center'});
+    }
+  }
   // Optional Page 2: CONDITIONS OF REPORTING (strictly in With-Letterhead mode only, never Plain PDF)
   if (style === 'letterhead' && settings.include_conditions_page !== 0) {
     drawConditionsOfReportingPage(doc, settings);
@@ -1439,7 +1446,7 @@ export function generateLabReportPdf(reg, settings, style = 'letterhead', output
     return doc.output('bloburl');
   }
   const suffix = isLetterhead ? 'Letterhead' : 'Plain';
-  doc.save(`${settings?.practice ? 'Practice_' : ''}${reg.lab_no}_${reg.patient_name.replace(/\s+/g, '_')}_${suffix}${reg.revision?"_R"+reg.revision:""}_Report.pdf`);
+  doc.save(`${reg.partial_release?"Partial_":""}${settings?.practice ? 'Practice_' : ''}${reg.lab_no}_${reg.patient_name.replace(/\s+/g, '_')}_${suffix}${reg.revision?"_R"+reg.revision:""}_Report.pdf`);
   return null;
 }
 

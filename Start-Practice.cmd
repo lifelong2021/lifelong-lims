@@ -1,6 +1,10 @@
 @echo off
 setlocal
 cd /d "%~dp0"
+if exist "Lifelong LIMS.exe" if exist current.txt (
+  start "" "Lifelong LIMS.exe"
+  exit /b 0
+)
 title Lifelong LIMS - Practice only
 echo Training only. Use fictional records. Keep this window open.
 node -e "if(+process.versions.node.split('.')[0]<24)process.exit(1)" || goto version

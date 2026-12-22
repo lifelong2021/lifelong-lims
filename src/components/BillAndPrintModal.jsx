@@ -17,7 +17,7 @@ function loadSavedBarcodePrefs() {
 export default function BillAndPrintModal({ regId, initialMode = 'bill-letterhead', settings, refreshSignal = 0, onSettingsUpdated, onOpenWhatsApp, onClose }) {
   const family=m=>m==='barcode'?'Barcode':m.startsWith('bill')?'Bill':'Report';
   const documentKind=family(initialMode);
-  const normalizedInitial = initialMode === 'bill' ? 'bill-letterhead' : initialMode;
+  const normalizedInitial = initialMode==='partial'?'plain':initialMode === 'bill' ? 'bill-letterhead' : initialMode;
   const [reg, setReg] = useState(null);
   const [mode, setMode] = useState(normalizedInitial); // 'bill-plain' | 'bill-letterhead' | 'plain' | 'letterhead' | 'barcode'
   const [blobUrl, setBlobUrl] = useState(null);
@@ -69,6 +69,11 @@ export default function BillAndPrintModal({ regId, initialMode = 'bill-letterhea
 
   useEffect(() => {
     apiFetch(`/registrations/${regId}`).then(data => {
+      if(initialMode==='partial'){
+        const verified=data.tests.filter(t=>t.result_status==='VERIFIED'&&t.verified_at);
+        if(!verified.length||data.revision_pending){alert('No verified orders available.');onClose();return}
+        data={...data,tests:verified,partial_release:true,report_status:'PARTIAL'};
+      }
       setReg(data);
       const tests = data?.tests || [];
       setDisplayOrderIds(tests.map(t => t.id));
@@ -82,7 +87,7 @@ export default function BillAndPrintModal({ regId, initialMode = 'bill-letterhea
       setSelectedMap(selInit);
       setPageBreakIds([]);
     });
-  }, [regId, refreshSignal]);
+  }, [regId, refreshSignal,initialMode]);
 
   const tableRows = useMemo(() => {
     const raw = reg?.tests || [];
@@ -444,7 +449,7 @@ export default function BillAndPrintModal({ regId, initialMode = 'bill-letterhea
               <Download className="w-3.5 h-3.5" />
               Download PDF
             </button>
-            {onOpenWhatsApp && mode!=='barcode' && (
+            {!reg?.partial_release&&onOpenWhatsApp && mode!=='barcode' && (
               <button
                 type="button"
                 onClick={() => onOpenWhatsApp(regId, {

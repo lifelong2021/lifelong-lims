@@ -17,6 +17,7 @@ export async function apiFetch(path, options = {}) {
     body: options.body && typeof options.body !== 'string' ? JSON.stringify(options.body) : options.body
   });
   const data = await res.json().catch(() => ({}));
+  if(data?.expired)window.dispatchEvent(new Event('ll-expired'));
   if (!res.ok) {
     throw new Error(data.error || `Request failed (${res.status})`);
   }

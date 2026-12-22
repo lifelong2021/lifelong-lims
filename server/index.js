@@ -1,3 +1,5 @@
+import {people} from './people.js';
+import {setupSessions} from './sessions.js';
 import {installVersions} from './reportVersions.js';
 import {records} from './records.js';
 import {numbering} from './labNumbers.js';
@@ -42,7 +44,7 @@ const existingPractice = practice && !!db.prepare('SELECT 1 FROM tests LIMIT 1')
 if (!existingPractice) seedDatabase();
 ensureAuthAndControlDefaults();
 function initializePracticeLogin() {
-  const pin = randomBytes(6).toString('hex');
+  const pin = randomBytes(8).toString('hex');
   const account = db.prepare("SELECT id, username FROM staff_users WHERE role='ADMIN' AND is_active=1 ORDER BY id LIMIT 1").get();
   if (!account) throw new Error('No practice administrator available.');
   db.exec('CREATE TABLE IF NOT EXISTS desktop_preferences(key TEXT PRIMARY KEY,value TEXT)');
@@ -97,6 +99,7 @@ db.exec(`
 
 if (practice) practicePanels(db);
 }
+const saveIdentity=people(db);
 const app = express();
 if (!practice) app.use(cors());
 else {
@@ -110,6 +113,7 @@ else {
   app.get('/api/practice', (_req,res) => res.json({ practice: true }));
 }
 app.use(express.json({ limit: '25mb' }));
+const auth=process.env.LIMS_SMOKE==='1'&&practice?null:setupSessions(app,db,sanitizeStaffUser);
 operations(app,db,resolveActor,practice,verifySecret,hashSecret);
 if (practice) app.post('/api/practice/masters', (req,res) => {
   const actor = resolveActor(req);
@@ -436,6 +440,7 @@ function sanitizeStaffUser(u) {
 }
 
 function resolveActor(req) {
+  if(auth)return req.staffSession||null;
   const actorId = req.headers['x-lims-user-id'];
   if (!actorId) return null;
   const row = db.prepare('SELECT * FROM staff_users WHERE id = ? AND is_active = 1').get(Number(actorId));
@@ -1036,6 +1041,7 @@ app.post('/api/registrations', (req, res) => {
     );
 
     const regId = regInfo.lastInsertRowid;
+    saveIdentity(regId,b);
     sequence.advance(reg_date,lab_no);
 
     if (paid_amount > 0) {
@@ -1248,6 +1254,7 @@ app.put('/api/registrations/:id', (req, res) => {
       String(b.fasting ?? existing.fasting ?? '').trim(),
       String(b.dispatch_to ?? existing.dispatch_to ?? '').trim(), regId
     );
+    saveIdentity(regId,b,true);
 
     db.exec('COMMIT');
     res.json(hydrateRegistration(db.prepare('SELECT * FROM registrations WHERE id = ?').get(regId)));
@@ -2053,6 +2060,7 @@ app.post('/api/auth/login', (req, res) => {
   const loginAt = `${nowDate()} ${nowTime()}`;
   db.prepare('UPDATE staff_users SET last_login_at = ? WHERE id = ?').run(loginAt, userRow.id);
   const refreshed = db.prepare('SELECT * FROM staff_users WHERE id = ?').get(userRow.id);
+  auth?.issue(req,res,refreshed);
   res.json({ user: sanitizeStaffUser(refreshed) });
 });
 

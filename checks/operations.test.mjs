@@ -66,7 +66,10 @@ test('practice operations, stock, rejection guard, audit, credentials and report
  const save=(val,verify=false,status=200)=>request('registrations/'+visit.id+'/reports',{tests:[{id:order.id,results:[{...order.results[0],result_value:val}]}],verify_all:verify},'PUT',status);
  await save('12');await save('13',true,400);
  await stage('Received');await save('13',true);
- const later=await request('registrations',{lab_no:'HIST-CURRENT',patient_name:'Example',phone:'9000000001',age:21,gender:'Female',tests:[{test_id:test.id,price:70}]});
+ const later=await request('registrations',{source_visit:visit.id,dob:'2005-02-20',local_name:'ઉદાહરણ',lab_no:'HIST-CURRENT',patient_name:'Example',phone:'9000000001',age:21,gender:'Female',tests:[{test_id:test.id,price:70}]});
+ assert.equal(later.patient_uid,visit.patient_uid);
+ assert.equal(later.local_name,'ઉદાહરણ');
+ await request('registrations',{source_visit:visit.id,lab_no:'MISMATCH',patient_name:'Different',age:21,gender:'Female',tests:[{test_id:test.id,price:70}]},'POST',400);
  const history=await request('desk/previous/'+later.id);
  assert.equal(history[0].lab_no,visit.lab_no);assert.equal(history[0].result_value,'13');
  assert.ok(history[0].comparable.includes(later.tests[0].results[0].id));

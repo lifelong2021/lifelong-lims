@@ -48,19 +48,16 @@ export default function App() {
   const [accountsSubTabTick, setAccountsSubTabTick] = useState(0);
   const [deletePickerOpen, setDeletePickerOpen] = useState(false);
   const [deletePickerSearch, setDeletePickerSearch] = useState('');
-  const [currentUser, setCurrentUser] = useState(() => {
-    try {
-      const raw = localStorage.getItem(SESSION_KEY);
-      return raw ? JSON.parse(raw) : null;
-    } catch {
-      return null;
-    }
-  });
+  const [currentUser,setCurrentUser]=useState(()=>{try{return JSON.parse(localStorage.getItem(SESSION_KEY)||'null')}catch{return null}});
+  const [checking,checked]=useState(true);
+  useEffect(()=>{apiFetch('/auth/me').then(x=>{if('user' in x)setCurrentUser(x.user)}).catch(()=>setCurrentUser(null)).finally(()=>checked(false))},[]);
   const [controlCenterOpen, setControlCenterOpen] = useState(false);
   const [toast, setToast] = useState('');
 
   const handleSignOut = useCallback((reason = 'Signed out cleanly.') => {
     localStorage.removeItem(SESSION_KEY);
+    apiFetch('/auth/logout',{method:'POST',body:{}}).catch(()=>{});
+    setRegistrations([]);setSelectedReportRegId(null);setSelectedEditRegId(null);setTool('');setPicker(null);setConfirmAction(null);setAnalyzerModalOpen(false);
     setCurrentUser(null);
     setControlCenterOpen(false);
     setDeletePickerOpen(false);
@@ -114,16 +111,20 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    refreshAll();
-    loadAnalyzerState();
-  }, [refreshAll, loadAnalyzerState]);
+    if(!currentUser||checking)return;
+    refreshAll();loadAnalyzerState();
+    const expired=()=>handleSignOut('Session expired');
+    window.addEventListener('ll-expired',expired);
+    return ()=>window.removeEventListener('ll-expired',expired)
+  }, [currentUser,checking,refreshAll,loadAnalyzerState,handleSignOut]);
 
   // Idle Auto Log-Off based on Control Center General setting
   useEffect(() => {
     const mins = Number(settings?.control_center_config?.auto_logoff_minutes || 0);
     if (!currentUser || !mins || mins <= 0) return;
-    let timer = null;
-    const resetIdleTimer = () => {
+    let timer=null,last=Date.now();
+    const resetIdleTimer=()=>{
+      if(Date.now()-last>20000){last=Date.now();apiFetch('/auth/activity',{method:'POST',body:{}}).catch(()=>{})}
       if (timer) clearTimeout(timer);
       timer = setTimeout(() => {
         handleSignOut(`Session locked automatically after ${mins} minute(s) of inactivity.`);
@@ -163,7 +164,7 @@ export default function App() {
     if (String(mode || '').startsWith('bill') || mode === 'barcode') return true;
     const cc = settings?.control_center_config || {};
     if(regObj?.revision && !['VERIFIED','APPROVED'].includes(regObj.report_status)){showToast('Verify the corrected report before printing or sharing.');return false}
-    if (cc.require_verification_to_print && regObj && regObj.report_status !== 'VERIFIED' && regObj.report_status !== 'APPROVED') {
+    if (mode!=='partial' && cc.require_verification_to_print && regObj && regObj.report_status !== 'VERIFIED' && regObj.report_status !== 'APPROVED') {
       showToast('Print blocked by Control Center: Report must be VERIFIED before printing/sending.');
       return false;
     }
@@ -321,6 +322,7 @@ export default function App() {
   // Global F1-F12 Shortcuts + Esc returns to Main Screen (F8 inside Report Entry is handled by ReportEntryView for Parameter Settings)
   useEffect(() => {
     const onKeyDown = (e) => {
+      if(e.ctrlKey&&e.key.toLowerCase()==='k'&&!tool&&!controlCenterOpen&&!confirmAction&&currentUser){e.preventDefault();setPicker({mode:'editor'});return}
       if(tool){if(e.key==='Escape'&&tool==='Alarm timer')setTool('');return}
       if (document.querySelector('[aria-label="Parameter settings"]')) return;
       if (e.key === 'Escape') {
@@ -418,6 +420,7 @@ export default function App() {
   const isMasterView = ['test-master', 'doctor-master', 'outsource-master', 'outsource-track', 'user-master', 'settings'].includes(activeView);
   const isAccountsView = ['collection', 'income-expense'].includes(activeView);
 
+  if(checking)return <p className="p-6">Opening Lifelong LIMS…</p>;
   if (!currentUser) {
     return (
       <SignInScreen

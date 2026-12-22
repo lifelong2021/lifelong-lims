@@ -1,4 +1,4 @@
-import VisitStrip,{Previous} from './VisitStrip.jsx';
+import VisitStrip,{Previous,deltaReview} from './VisitStrip.jsx';
 import { enableReportFaces } from '../utils/reportFaces.js';
 import { plateletSuggestion, lipidEstimate } from '../utils/resultAssist.js';
 import { archiveReports } from '../utils/archiveReports.js';
@@ -1155,7 +1155,7 @@ export default function ReportEntryView({
           tests: preparedTests.map(t => ({
             id: t.id,
             interpretation: t.interpretation,
-            verify: t.result_status === 'VERIFIED',
+            verify: false,
             results: t.results.map(r => ({
               id: r.id,
               parameter_id: r.parameter_id,
@@ -1252,7 +1252,7 @@ export default function ReportEntryView({
             tests: prepared.map(t => ({
               id: t.id,
               interpretation: t.interpretation,
-              verify: t.result_status === 'VERIFIED',
+              verify: false,
               results: t.results
             })),
             revision:currentReg.revision,verify_all: false,
@@ -1267,25 +1267,29 @@ export default function ReportEntryView({
     };
   }, []);
 
-  const handleSave = async (verifyAll = false, skipDiffCheck = false) => {
+  const handleSave = async (verifyAll = false, skipDiffCheck = false, onlyId = null) => {
     if (!reg) return;
     if(released)return;
     const reqVer = saveVersionRef.current;
     const preparedTests = prepareTestsWithShorthand(tests, reg, false);
-    if(verifyAll){
-      const blank=preparedTests.filter(t=>t.results.some(r=>!r.hide_from_print)&&!t.results.some(r=>!r.hide_from_print&&String(r.result_value??'').trim()));
+    const target=onlyId?preparedTests.filter(t=>t.id===onlyId):preparedTests;
+    if(verifyAll||onlyId){
+      const blank=target.filter(t=>t.results.some(r=>!r.hide_from_print)&&!t.results.some(r=>!r.hide_from_print&&String(r.result_value??'').trim()));
       if(blank.length){setSelectedPanel(blank[0].id);setMessage('Error · Missing results for '+blank.map(t=>t.test_name).join(', '));return}
-      const alerts=preparedTests.flatMap(t=>t.results.filter(r=>String(r.result_value??'').trim()&&((r.critical_low!=null&&+r.result_value<=r.critical_low)||(r.critical_high!=null&&+r.result_value>=r.critical_high))).map(r=>r.parameter_name+' '+r.result_value+' '+r.unit));
+      const alerts=target.flatMap(t=>t.results.filter(r=>String(r.result_value??'').trim()&&((r.critical_low!=null&&+r.result_value<=r.critical_low)||(r.critical_high!=null&&+r.result_value>=r.critical_high))).map(r=>r.parameter_name+' '+r.result_value+' '+r.unit));
       if(alerts.length&&!window.confirm('Critical values. Confirm review before verification.\n'+alerts.join('\n')))return;
-      if(!window.confirm('Verify all '+preparedTests.length+' orders for '+reg.patient_name+' ('+reg.lab_no+')? Verify only after reviewing each result.'))return;
+      const changes=target.flatMap(t=>t.results.filter(r=>deltaReview(r,history,cc)).map(r=>r.parameter_name+' '+r.result_value+' '+(r.unit||'')));
+      if(changes.length&&!window.confirm('Review changes from prior results.\n'+changes.join('\n')))return;
+      if(!window.confirm((onlyId?'Verify only '+target[0].test_name:'Verify all '+preparedTests.length+' orders')+' for '+reg.patient_name+' ('+reg.lab_no+')? Verify only after reviewing each result.'))return;
     }
     setTests(preparedTests);
 
     if (!skipDiffCheck) {
       for (let i = 0; i < preparedTests.length; i++) {
+        if(onlyId&&preparedTests[i].id!==onlyId)continue;
         const ds = getDiffSummary(preparedTests[i]);
         if (cc.enforce_diff_wbc_100!==false && ds.hasAny && ds.total !== 100) {
-          setDiffAlert({ tIdx: i, verifyAfter: verifyAll });
+          setDiffAlert({ tIdx: i, verifyAfter: verifyAll, onlyId });
           return;
         }
       }
@@ -1300,7 +1304,7 @@ export default function ReportEntryView({
           tests: preparedTests.map(t => ({
             id: t.id,
             interpretation: t.interpretation,
-            verify: verifyAll ? true : t.result_status === 'VERIFIED',
+            verify: verifyAll || t.id===onlyId,
             results: t.results.map(r => ({
               id: r.id,
               parameter_id: r.parameter_id,
@@ -1320,7 +1324,7 @@ export default function ReportEntryView({
       setAutoSaveStatus('saved');
       setReg(updated);
       setTests(updated.tests || []);
-      setMessage(verifyAll ? 'Report Verified & Signed successfully!' : 'Report saved automatically!');
+      setMessage(onlyId ? 'Order verified. Review remaining orders.' : verifyAll ? 'Report Verified & Signed successfully!' : 'Report saved automatically!');
       onSaved?.(updated);
       if (verifyAll && archiveFolder) {
         try {
@@ -1591,6 +1595,7 @@ export default function ReportEntryView({
                   <CheckCircle2 className="w-3.5 h-3.5" />
                   Verify &amp; Sign
                 </button>
+                {!released&&!reg.revision_pending&&tests.some(t=>t.result_status==='VERIFIED')&&<button type="button" className="px-3 py-1 rounded border border-teal-600 text-sm text-teal-800" onClick={()=>onOpenPrintModal(reg.id,'partial')}>Partial PDF · verified only</button>}
                 <button
                   onClick={async () => {
                     if(!await persistDraftSilently({ expandAll: true }))return;
@@ -1709,7 +1714,7 @@ export default function ReportEntryView({
                     const setBg = (nextAbo, nextRh) => handleValueChange(tIdx, rIdx, [nextAbo, nextRh].filter(Boolean).join(' '));
                     return (
                       <div key={r.id} data-param-id={r.parameter_id || ''} className="flex items-center justify-between gap-1 py-1 px-2 border-b border-slate-100 last:border-b-0 hover:bg-slate-50">
-                        <span className="text-[11px] font-medium text-slate-800 flex-1 min-w-0 leading-tight">{r.parameter_name}<Previous row={r} history={history}/></span>
+                        <span className="text-[11px] font-medium text-slate-800 flex-1 min-w-0 leading-tight">{r.parameter_name}<Previous config={cc} row={r} history={history}/></span>
                         <div className="flex items-center gap-1 shrink-0">
                           <select
                             value={abo}
@@ -1737,7 +1742,7 @@ export default function ReportEntryView({
                   }
                   if (r.input_type==='select' && r.options) return (
                     <label key={r.id} data-param-id={r.parameter_id} className="flex items-center justify-between gap-2 border-b border-slate-100 px-2 py-1 text-xs">
-                      <span>{r.parameter_name}<Previous row={r} history={history}/></span>
+                      <span>{r.parameter_name}<Previous config={cc} row={r} history={history}/></span>
                       <select className="w-1/2 border rounded p-1" value={r.result_value || ''} data-t-idx={tIdx} data-r-idx={rIdx}
                         onChange={e=>handleValueChange(tIdx,rIdx,e.target.value)}>
                         <option value=""></option>
@@ -1750,7 +1755,7 @@ export default function ReportEntryView({
                   <div key={r.id} data-param-id={r.parameter_id || ''} className="flex items-center justify-between gap-1 py-1 px-2 border-b border-slate-100 last:border-b-0 hover:bg-slate-50">
                     <span className="text-[11px] font-medium text-slate-800 flex-1 min-w-0 leading-tight" title={r.parameter_name}>
                       {r.parameter_name}
-                      <Previous row={r} test={t} history={history}/>
+                      <Previous config={cc} row={r} test={t} history={history}/>
                       {showExpandedHint && (
                         <span className="ml-1 text-[10px] font-mono font-bold text-sky-700">→{expandedHint}</span>
                       )}
@@ -2132,7 +2137,7 @@ export default function ReportEntryView({
                   return (
                     <div key={r.id} data-param-id={r.parameter_id || ''} className="flex items-center justify-between gap-1.5 py-1 px-2 border-b border-slate-100 last:border-b-0 hover:bg-slate-50">
                       <span className="text-[11px] font-medium text-slate-800 flex-1 min-w-0 leading-tight" title={r.parameter_name}>
-                        {r.parameter_name}<Previous row={r} history={history}/>
+                        {r.parameter_name}<Previous config={cc} row={r} history={history}/>
                       </span>
                       <TypableSearchCombo
                         value={curVal}
@@ -2229,6 +2234,7 @@ export default function ReportEntryView({
                     )}
                   </div>
                   <div className="flex items-center gap-2">
+                    {canVerify&&!locked&&tests.length>1&&!reg.revision_pending&&<button type="button" disabled={saving} className="bg-teal-700 text-white rounded px-2 py-1 text-xs" onClick={()=>handleSave(false,false,t.id)}>Verify this test</button>}
                     <button
                       type="button"
                       onClick={() => openSettings({
@@ -2414,7 +2420,7 @@ export default function ReportEntryView({
                           )}
                           <tr key={r.id} data-param-id={r.parameter_id || ''} className="hover:bg-slate-50/70">
                             <td className="py-1.5 px-3 font-medium text-slate-800 align-top">{r.parameter_name}
-                              <Previous row={r} test={t} history={history}/>
+                              <Previous config={cc} row={r} test={t} history={history}/>
                               {/^total lipids?$/i.test(r.parameter_name.trim()) && !/direct|measured/i.test(r.method || '') &&
                                 <small className="block text-sky-800">Estimate · 2.27 × TC + TG + 62.3 (mg/dL)</small>}
                             </td>
@@ -2910,7 +2916,7 @@ export default function ReportEntryView({
                       const ver = diffAlert.verifyAfter;
                       setDiffAlert(null);
                       if (ver !== null) {
-                        handleSave(ver, true);
+                        handleSave(ver,true,diffAlert.onlyId);
                       }
                     }}
                     className="px-4 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg font-bold cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"

@@ -248,9 +248,11 @@ export default function ControlCenterModal({
               {tab==='storage'&&<DesktopSettings unlocked={unlocked} practice={settings?.practice}/>}
               {tab==='registration'&&<fieldset className="ll-form" disabled={!unlocked}><label>Lab ID numbering<select value={cfg.lab_mode||'continuous'} onChange={e=>setField('lab_mode',e.target.value)}><option value="continuous">Continue across dates</option><option value="daily">Restart every day</option></select></label>
               {cfg.lab_mode==='daily'?<label>Daily first number<input value={cfg.day_first??'0001'} onChange={e=>setField('day_first',e.target.value)}/>Date prefix keeps IDs unique · YYYYMMDD-0001</label>:<label>Set next Lab ID once<input placeholder="Leave blank to continue" value={nextLab} onChange={e=>setNextLab(e.target.value.trim())}/>Saving 8801 suggests 8802 next, even tomorrow.</label>}</fieldset>}
+              {tab==='registration'&&['phone','address','dob'].map(field=><CheckItem key={field} k={'require_'+field} label={'Require '+field.toUpperCase()} sub="Enforce when saving a visit."/>)}
               {tab==='registration'&&<CheckItem k="auto_lab_id" label="Suggest the next lab ID and barcode" sub="Both can be edited before saving."/>}
+              {tab==='report-print'&&<DeltaLimits unlocked={unlocked} rules={cfg.delta_limits||[]} save={v=>setField('delta_limits',v)}/>}
               {tab==='report-print'&&<CheckItem k="show_methods" label="Show methods on reports"/>}
-              {tab==='workspace'&&<CheckItem k="desk_shortcuts" label="Desktop shortcuts" sub="F3 search · F5 refresh · F6 print menu · F7 barcode · F8 parameter settings in results · F9 review verification · F10 WhatsApp · F12 Control Centre. Turn off for legacy keys."/>}
+              {tab==='workspace'&&<CheckItem k="desk_shortcuts" label="Desktop shortcuts" sub="Ctrl+K patient search · F3 search · F5 refresh · F6 print menu · F7 barcode · F8 parameter settings in results · F9 review verification · F10 WhatsApp · F12 Control Centre. Turn off for legacy keys."/>}
               {tab === 'registration' && (
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5 text-xs">
                   <CheckItem k="allow_rate_editing" label="1. Entry Charges Editing" sub="Allow editing test price at Registration" />
@@ -672,4 +674,18 @@ export default function ControlCenterModal({
       </div>
     </div>
   );
+}
+
+function DeltaLimits({unlocked,rules,save}){
+ const [options,set]=useState([]),[id,pick]=useState(''),[limit,change]=useState(''),[error,fail]=useState('');
+ useEffect(()=>{if(unlocked)apiFetch('/tests').then(list=>set(list.flatMap(t=>t.parameters.map(p=>({id:p.id,label:t.code+' · '+p.name,unit:p.unit||''}))))).catch(e=>fail(e.message))},[unlocked]);
+ const chosen=options.find(o=>o.id===+id);
+ return <fieldset disabled={!unlocked} className="rounded-lg border p-3 text-sm">
+  <legend className="font-bold">Previous results · delta checks</legend>
+  <p>Flag an absolute change at or above the lab-approved limit. Applies after opening history, with matching units, method and specimen.</p>
+  <div className="desk-row"><select aria-label="Delta parameter" value={id} onChange={e=>pick(e.target.value)} className="max-w-xs"><option value="">Select parameter</option>{options.map(o=><option key={o.id} value={o.id}>{o.label} ({o.unit})</option>)}</select>
+  <input type="number" step="any" min="0" placeholder="Absolute change" value={limit} onChange={e=>change(e.target.value)}/>{chosen?.unit}
+  <button type="button" disabled={!chosen||!(+limit>0)} onClick={()=>{save([...rules.filter(r=>r.id!==chosen.id),{...chosen,limit:+limit}]);change('')}}>Set limit</button></div>
+  {error}{rules.map(r=><div className="desk-row" key={r.id}>{r.label} · ≥ {r.limit} {r.unit} <button type="button" onClick={()=>save(rules.filter(o=>o.id!==r.id))}>Remove</button></div>)}
+ </fieldset>
 }

@@ -1,4 +1,4 @@
-import {mobile} from '../src/utils/mobile.js';
+
 
 const final=s=>['VERIFIED','APPROVED','FINAL','RELEASED','SENT','DISPATCHED'].includes(s);
 const norm=s=>String(s??'').trim().toLowerCase().replace(/\s+/g,' ');
@@ -25,12 +25,12 @@ export function installVersions(app,db,actor,hydrate){
  app.get('/api/desk/previous/:id',member,(req,res)=>{
   const r=reg.get(req.params.id),lab=norm(req.query.lab);
   if(!r)return res.status(404).json({error:'Visit not found.'});
-  const phone=mobile(r.phone);
-  if(!phone&&!lab)return res.json([]);
-  const candidates=db.prepare(`SELECT a.id,a.reg_date,a.lab_no,a.phone,a.age,a.age_unit,a.patient_name,a.gender
+  
+  
+  const candidates=db.prepare(`SELECT a.id,a.reg_date,a.lab_no,a.phone,a.patient_uid,a.dob,a.age,a.age_unit,a.patient_name,a.gender
     FROM registrations a WHERE (a.reg_date<? OR (a.reg_date=? AND a.id<?))
     AND lower(trim(a.gender))=lower(trim(?)) ORDER BY a.reg_date DESC,a.id DESC`).all(r.reg_date,r.reg_date,r.id,r.gender)
-    .filter(a=>norm(a.patient_name)===norm(r.patient_name)&&(lab?norm(a.lab_no)===lab:mobile(a.phone)===phone));
+    .filter(a=>norm(a.patient_name)===norm(r.patient_name)&&(lab?norm(a.lab_no)===lab:a.patient_uid===r.patient_uid));
   const current=db.prepare(`SELECT t.test_id,t.sample_type,p.id,p.parameter_name,p.unit,p.method,p.section_name FROM registration_tests t
    JOIN report_results p ON p.registration_test_id=t.id WHERE t.registration_id=?`).all(r.id);
   const get=db.prepare(`SELECT t.test_id,t.test_name,t.test_code,t.sample_type,t.result_status,p.parameter_name,p.section_name,p.result_value,p.unit,p.flag,p.ref_range,p.method

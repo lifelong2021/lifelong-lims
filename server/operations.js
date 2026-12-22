@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 
-const folder=fileURLToPath(new URL('../local-backups/',import.meta.url));
+const folder=process.env.LIMS_BACKUP_DIR||fileURLToPath(new URL('../local-backups/',import.meta.url));
 export const stages=['Awaiting collection','Collected','Received','Rejected','Recollection requested','Processing','Sent out','Returned','Completed'];
 export function operations(app,db,actor,practice,verify,hash){
   db.exec(`
@@ -90,7 +90,7 @@ export function operations(app,db,actor,practice,verify,hash){
       db.prepare('UPDATE staff_users SET password_hash=? WHERE id=?').run(hash(next),u.id);
       db.prepare('UPDATE lab_settings SET control_center_password_hash=? WHERE id=1').run(hash(next));
       db.prepare("INSERT OR REPLACE INTO desktop_preferences(key,value) VALUES('persistent_user',?)").run(String(u.id));
-      db.exec('COMMIT');res.json({ok:true});
+      db.exec('COMMIT');req.refreshSession?.();res.json({ok:true});
     }catch(err){db.exec('ROLLBACK');res.status(400).json({error:err.message})}
   });
   const smoke=process.env.LIMS_SMOKE==='1';
@@ -112,6 +112,20 @@ export function operations(app,db,actor,practice,verify,hash){
   }
   app.get('/api/desk/backups',member,admin,(_req,res)=>res.json({files:files(),folder}));
   app.post('/api/desk/backups',member,admin,async(_req,res)=>{try{res.json({file:await snapshot()})}catch(e){res.status(400).json({error:e.message})}});
+  app.post('/api/desk/recovery-test',member,admin,async(req,res)=>{
+    const file=req.body.file;
+    if(!files().includes(file))return res.status(400).json({error:'Select an existing local snapshot.'});
+    const trial=path.join(folder,'Recovery-'+Date.now()+'.sqlite');
+    let source,copy;
+    try{
+      source=new DatabaseSync(path.join(folder,file),{readOnly:true});
+      await backup(source,trial);
+      copy=new DatabaseSync(trial,{readOnly:true});
+      if(copy.prepare('pragma integrity_check').get().integrity_check!=='ok'||copy.prepare('pragma foreign_key_check').all().length)throw Error('Recovery integrity check failed.');
+      const totals=['registrations','registration_tests','report_results','staff_users','tests'].map(t=>t+' '+copy.prepare('SELECT COUNT(*) n FROM '+t).get().n);
+      res.json({message:'Restored and checked a separate copy. '+totals.join(' · ')+' · '+trial})
+    }catch(e){res.status(400).json({error:e.message})}finally{copy?.close();source?.close()}
+  });
   if(practice&&!smoke){
     const daily=()=>{if(!files().some(f=>f.startsWith(prefix+new Date().toISOString().slice(0,10))))snapshot().catch(e=>console.warn('Backup failed',e.message))};
     daily();setInterval(daily,3600000).unref();
