@@ -38,7 +38,7 @@ initSchema();
 const existingPractice = practice && !!db.prepare('SELECT 1 FROM tests LIMIT 1').get() && !!db.prepare('SELECT 1 FROM lab_settings LIMIT 1').get();
 if (!existingPractice) seedDatabase();
 ensureAuthAndControlDefaults();
-if (practice) {
+function initializePracticeLogin() {
   const pin = randomBytes(6).toString('hex');
   const account = db.prepare("SELECT id, username FROM staff_users WHERE role='ADMIN' AND is_active=1 ORDER BY id LIMIT 1").get();
   if (!account) throw new Error('No practice administrator available.');
@@ -54,6 +54,7 @@ if (practice) {
   }
 }
 
+if (practice && process.env.LIMS_SMOKE === '1') initializePracticeLogin();
 if (!existingPractice) {
 // Ensure URINE R&M parameters stay blank (no pre-filled defaults)
 db.exec(`
@@ -2248,8 +2249,13 @@ if (fs.existsSync(distPath)) {
 }
 
 const PORT = process.env.PORT || 3001;
-export const server = app.listen(Number(PORT), practice ? '127.0.0.1' : undefined, () => {
+export const server = app.listen(Number(PORT), practice ? '127.0.0.1' : undefined, (error) => {
+  if (error) {
+    console.error(error.code === 'EADDRINUSE' ? 'Port ' + PORT + ' is already occupied. Reopen LIMS using the desktop shortcut.' : error.message);
+    process.exit(1);
+  }
   if (practice) {
+    if (process.env.LIMS_SMOKE !== '1') initializePracticeLogin();
     const address = 'http://127.0.0.1:' + server.address().port;
     console.log('Practice workspace:', address);
     if (process.platform === 'win32' && process.env.LIMS_OPEN === '1') execFile('explorer.exe', [address], () => {});

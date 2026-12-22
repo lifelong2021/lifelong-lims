@@ -4,8 +4,16 @@ cd /d "%~dp0"
 title Lifelong LIMS - Practice only
 echo Training only. Use fictional records. Keep this window open.
 node -e "if(+process.versions.node.split('.')[0]<24)process.exit(1)" || goto version
-if not exist node_modules\.bin\vite.cmd call npm.cmd ci --no-audit --no-fund
-if errorlevel 1 goto fail
+node checks/reopen.mjs
+if errorlevel 2 goto fail
+if not errorlevel 1 (
+  start "" "http://127.0.0.1:43127/"
+  exit /b 0
+)
+if not exist node_modules\.bin\vite.cmd (
+  call npm.cmd ci --no-audit --no-fund
+  if errorlevel 1 goto fail
+)
 call npm.cmd run build -- --configLoader native
 if errorlevel 1 goto fail
 node --test
