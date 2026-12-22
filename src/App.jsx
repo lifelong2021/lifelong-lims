@@ -1,3 +1,4 @@
+import PatientMaster from './components/PatientMaster.jsx';
 import VisitPicker from './components/VisitPicker';
 import Operations from './components/Operations.jsx';
 import React, { useState, useEffect, useCallback } from 'react';
@@ -400,7 +401,7 @@ export default function App() {
     }
   };
 
-  const isDashboardView = ['dashboard', 'patient-master', 'due-list', 'pending-worklist', 'verified-worklist'].includes(activeView);
+  const isDashboardView = ['dashboard', 'due-list', 'pending-worklist', 'verified-worklist'].includes(activeView);
   const dashboardFilter =
     activeView === 'due-list'
       ? 'DUE'
@@ -481,6 +482,7 @@ export default function App() {
       <div className="flex-1 flex overflow-hidden">
         <main className="flex-1 overflow-y-auto">
           {activeView==='operations' && <Operations user={currentUser} registrations={registrations} onRefresh={refreshAll}/>}
+          {activeView==='patient-master'&&<PatientMaster rows={registrations} admin={currentUser?.role==='ADMIN'} refresh={refreshAll} edit={id=>{setSelectedEditRegId(id);setActiveView('edit-reg')}} report={id=>{setSelectedReportRegId(id);setActiveView('report-entry')}}/>}
           {isDashboardView && (
             <DashboardView
               key={activeView}

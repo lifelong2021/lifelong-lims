@@ -91,7 +91,7 @@ export default function DashboardView({
       label: "Today's Net Billed",
       value: formatCurrency(stats?.net_billed),
       sub: `Disc: ${formatCurrency(stats?.total_discount)}`,
-      icon: Receipt,
+      icon: IndianRupee,
       tone: 'bg-indigo-50 border-indigo-200 text-indigo-700'
     },
     {
@@ -309,7 +309,7 @@ export default function DashboardView({
                           className="px-2 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded text-[11px] font-medium flex items-center gap-1 cursor-pointer"
                           title="Bill Generator"
                         >
-                          <Receipt className="w-3 h-3" />
+                          <IndianRupee className="w-3 h-3" />
                           Bill
                         </button>
                         <button

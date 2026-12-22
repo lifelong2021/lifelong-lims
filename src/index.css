@@ -123,3 +123,17 @@
 @media(max-width:1100px){.desk-layout{grid-template-columns:146px minmax(0,1fr)}.desk-nav{padding:4px;font-size:11px}.register-table{max-height:55vh}.desk-kpis>div{padding:10px}.desk-kpis>div>div:nth-child(2){font-size:18px}}
 @media(max-width:740px){.desk-layout{display:flex;flex-direction:column}.desk-layout aside{display:flex;flex-shrink:0;white-space:nowrap;padding:6px;max-width:100%}.desk-layout aside h3{display:none}.desk-layout aside input{min-width:125px}.register-desk{padding:10px}.desk-kpis{grid-template-columns:repeat(2,1fr)}}
 }
+
+.master-dialog{margin:auto;border:0;border-radius:14px;width:min(1160px,96vw);max-height:92vh;overflow:auto;padding:0;box-shadow:0 20px 80px #071a3655;color:#18304a;background:white}
+.master-dialog.narrow{width:min(580px,94vw)}
+.master-dialog::backdrop{background:#081d36a6;backdrop-filter:blur(2px)}
+.master-dialog form>div:first-child,.master-dialog form>h3:first-child{position:sticky;top:-16px;background:white;padding:14px 0;z-index:2}
+.master-dialog form>div:last-child:not(.space-y-2){position:sticky;bottom:-16px;background:white;padding:12px 0;z-index:1}
+
+.patients :is(input:not([type=checkbox]),button){border:1px solid #cfdbe6;border-radius:7px;background:white;padding:7px 10px;font-size:12px}
+.patients button{font-weight:600;cursor:pointer}
+.patients button.action{background:#08796f;color:white}
+.patients button:hover{border-color:#08796f}
+.patients button:disabled{opacity:.5;cursor:default}
+.patients :is(th,td){padding:10px;border-bottom:1px solid #e5edf4}
+.patients tbody tr:hover{background:#effafa}

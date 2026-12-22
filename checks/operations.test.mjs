@@ -28,7 +28,14 @@ test('practice operations, stock, rejection guard, audit, credentials and report
  await request('desk',{kind:'Inventory',item:'TEST A',amount:4,action:'Used'},'POST',400);
  await request('desk',{kind:'Inventory',item:'TEST A',amount:2,action:'Used'});
  const test=db.prepare("select id from tests where code='ESR'").get();
- const visit=await request('registrations',{lab_no:'DESK-123',patient_name:'Example',age:21,gender:'Female',tests:[{test_id:test.id,price:70}]});
+ const visit=await request('registrations',{lab_no:'DESK-123',patient_name:'Example',phone:'+91 90000 00001',age:21,gender:'Female',tests:[{test_id:test.id,price:70}]});
+ const exportPhones=offers=>request('desk/mobiles',{ids:[visit.id,visit.id],offers});
+ assert.deepEqual(await exportPhones(false),['919000000001']);
+ assert.deepEqual(await exportPhones(true),[]);
+ await request('desk/preferences',{phone:'9000000001',allowed:true});
+ assert.deepEqual(await exportPhones(true),['919000000001']);
+ await request('desk/preferences',{phone:'9000000001',allowed:false});
+ assert.deepEqual(await exportPhones(true),[]);
  const order=visit.tests[0];
  const stage=action=>request('desk',{kind:'Sample',item:String(order.id),action,note:'fixture'});
  await stage('Rejected');

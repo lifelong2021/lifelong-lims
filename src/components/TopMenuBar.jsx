@@ -252,7 +252,7 @@ export default function TopMenuBar({ desktopKeys,
           </button>
         </nav>
 
-        <div className="flex gap-1 items-center"><button type="button" onClick={()=>onNavigate('operations')} className="desk-nav" data-testid="operations-open"><ClipboardCheck size={14}/> Operations</button><button type="button" title="Control Centre" className="desk-nav" onClick={()=>onOpenControlCenter?.()}><Sliders size={14}/> Control Centre</button></div>
+
         {/* Barcode / Lab No Quick Scanner + Mindray LAN + Toggle Control Centre */}
         <div className="flex items-center gap-2 shrink-0">
           <form onSubmit={handleScanSubmit} className="hidden xl:flex items-center relative">

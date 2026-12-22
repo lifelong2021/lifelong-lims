@@ -1,3 +1,4 @@
+import {mobile} from '../src/utils/mobile.js';
 import {backup,DatabaseSync} from 'node:sqlite';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -24,6 +25,23 @@ export function operations(app,db,actor,practice,verify,hash){
   const events=['Sample','Inventory','Quality','Equipment','Critical call','Dispatch','Cash close'];
   const member=(req,res,next)=>{const a=actor(req);if(!a)return res.status(403).json({error:'Sign in first.'});req.staff=a;next()};
   const admin=(req,res,next)=>req.staff.role==='ADMIN'?next():res.status(403).json({error:'Administrator required.'});
+  db.exec("CREATE TABLE IF NOT EXISTS offer_preferences(id INTEGER PRIMARY KEY,phone TEXT NOT NULL,allowed INTEGER NOT NULL,staff TEXT NOT NULL,created TEXT DEFAULT(datetime('now','+05:30')));CREATE INDEX IF NOT EXISTS phone_pref ON offer_preferences(phone,id)");
+  const preferences=()=>db.prepare('select phone,allowed,staff,created from offer_preferences where id in(select max(id) from offer_preferences group by phone)').all();
+  app.get('/api/desk/preferences',member,admin,(_req,res)=>res.json(preferences()));
+  app.post('/api/desk/preferences',member,admin,(req,res)=>{
+    const phone=mobile(req.body.phone);
+    if(!phone||typeof req.body.allowed!=='boolean'||!db.prepare('select phone from registrations').all().some(r=>mobile(r.phone)===phone))return res.status(400).json({error:'Select a registered Indian mobile number.'});
+    db.prepare('insert into offer_preferences(phone,allowed,staff) values(?,?,?)').run(phone,Number(req.body.allowed),req.staff.username);
+    res.json(preferences());
+  });
+  app.post('/api/desk/mobiles',member,admin,(req,res)=>{
+    const {ids,offers}=req.body;
+    if(typeof offers!=='boolean'||!Array.isArray(ids))return res.status(400).json({error:'Choose patients first.'});
+    const wanted=new Set(ids), approved=new Set(preferences().filter(r=>r.allowed).map(r=>r.phone));
+    const numbers=[...new Set(db.prepare('select id,phone from registrations').all().filter(r=>wanted.has(r.id)).map(r=>mobile(r.phone)).filter(n=>n&&(!offers||approved.has(n))))];
+    insert.run('System','Mobile export',offers?'Offers':'Directory',numbers.length,'','Numbers only',req.staff.username);
+    res.json(numbers);
+  });
   app.get('/api/desk',member,(req,res)=>{
     const records=db.prepare("select * from desk_log where kind<>'System' order by id desc").all();
     const samples=db.prepare(`select t.id,t.test_name,t.test_code,t.sample_type,t.result_status,r.lab_no,r.patient_name,r.reg_date,r.priority

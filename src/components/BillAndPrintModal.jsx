@@ -15,6 +15,8 @@ function loadSavedBarcodePrefs() {
 }
 
 export default function BillAndPrintModal({ regId, initialMode = 'bill-letterhead', settings, refreshSignal = 0, onSettingsUpdated, onOpenWhatsApp, onClose }) {
+  const family=m=>m==='barcode'?'Barcode':m.startsWith('bill')?'Bill':'Report';
+  const documentKind=family(initialMode);
   const normalizedInitial = initialMode === 'bill' ? 'bill-letterhead' : initialMode;
   const [reg, setReg] = useState(null);
   const [mode, setMode] = useState(normalizedInitial); // 'bill-plain' | 'bill-letterhead' | 'plain' | 'letterhead' | 'barcode'
@@ -385,12 +387,12 @@ export default function BillAndPrintModal({ regId, initialMode = 'bill-letterhea
   };
 
   return (
-    <div className="fixed inset-0 bg-slate-900/75 z-50 flex items-center justify-center p-2 sm:p-3">
+    <div role="dialog" aria-modal="true" aria-label={documentKind+" preview"} data-modal="true" className="fixed inset-0 bg-slate-900/75 z-50 flex items-center justify-center p-2 sm:p-3">
       <div className="bg-white rounded-xl shadow-2xl border border-slate-200 w-full max-w-6xl h-[93vh] flex flex-col overflow-hidden">
         {/* Header */}
         <div className="px-4 py-2.5 bg-slate-900 text-white flex flex-wrap items-center justify-between gap-2 shrink-0">
           <div className="text-sm font-bold">
-            PDF &amp; Print Studio {reg ? `— ${reg.lab_no} (${reg.patient_name})` : ''}
+            {documentKind} preview {reg ? `— ${reg.lab_no} (${reg.patient_name})` : ''}
           </div>
 
           <div className="flex items-center gap-1.5 flex-wrap">
@@ -400,7 +402,7 @@ export default function BillAndPrintModal({ regId, initialMode = 'bill-letterhea
               { id: 'plain', label: 'Report (Plain)', icon: FileText },
               { id: 'letterhead', label: 'Report (Letterhead)', icon: Printer },
               { id: 'barcode', label: 'Barcode Stickers', icon: Barcode }
-            ].map(tab => {
+            ].filter(tab=>family(tab.id)===documentKind).map(tab => {
               const Icon = tab.icon;
               return (
                 <button
@@ -442,7 +444,7 @@ export default function BillAndPrintModal({ regId, initialMode = 'bill-letterhea
               <Download className="w-3.5 h-3.5" />
               Download PDF
             </button>
-            {onOpenWhatsApp && (
+            {onOpenWhatsApp && mode!=='barcode' && (
               <button
                 type="button"
                 onClick={() => onOpenWhatsApp(regId, {
@@ -456,7 +458,7 @@ export default function BillAndPrintModal({ regId, initialMode = 'bill-letterhea
                 WhatsApp
               </button>
             )}
-            <button onClick={onClose} className="p-1 text-slate-400 hover:text-white cursor-pointer">
+            <button aria-label="Close preview" onClick={onClose} className="p-1 text-slate-400 hover:text-white cursor-pointer">
               <X className="w-5 h-5" />
             </button>
           </div>

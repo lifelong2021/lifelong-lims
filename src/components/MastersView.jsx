@@ -1,3 +1,4 @@
+import MasterDialog from './MasterDialog.jsx';
 import PracticeImport from './PracticeImport.jsx';
 import React, { useState, useEffect } from 'react';
 import {
@@ -27,6 +28,8 @@ export default function MastersView({
   const [testMsg, setTestMsg] = useState('');
 
   // Doctor Master State
+  const [doctorOpen,setDoctorOpen]=useState(false);
+  const [doctorSearch,setDoctorSearch]=useState('');
   const [docForm, setDocForm] = useState({
     id: null, name: '', qualification: '', specialization: '', clinic_hospital: '', phone: '', email: '', commission_pct: 0
   });
@@ -181,7 +184,7 @@ export default function MastersView({
       setEditingTest(null);
       onRefreshAll();
     } catch (err) {
-      setTestMsg(`Error: ${err.message}`);
+      alert(err.message);
     }
   };
 
@@ -227,11 +230,12 @@ export default function MastersView({
       });
       const count = linkingProfile.childIds.length;
       const name = linkingProfile.test.name;
+      setEditingTest(prev=>prev?.id===linkingProfile.test.id?{...prev,linked_count:count,linked_tests:linkingProfile.childIds.map(id=>({id}))}:prev);
       setLinkingProfile(null);
       setTestMsg(`Linked ${count} test(s) to ${name}. Registered patients with this profile will automatically show all linked tests.`);
       await onRefreshAll();
     } catch (err) {
-      setTestMsg(`Error: ${err.message}`);
+      alert(err.message);
       setLinkingProfile(prev => prev ? { ...prev, saving: false } : prev);
     }
   };
@@ -255,6 +259,7 @@ export default function MastersView({
     } else {
       await apiFetch('/doctors', { method: 'POST', body: docForm });
     }
+    setDoctorOpen(false);
     setDocForm({ id: null, name: '', qualification: '', specialization: '', clinic_hospital: '', phone: '', email: '', commission_pct: 0 });
     onRefreshAll();
   };
@@ -379,7 +384,8 @@ export default function MastersView({
           )}
 
           {editingTest && (
-            <form onSubmit={saveTest} className="bg-white rounded-xl border-2 border-sky-400 p-4 space-y-3 shadow-md">
+            <MasterDialog label="Test editor" close={()=>setEditingTest(null)}>
+            <form onSubmit={saveTest} className="bg-white rounded-xl border border-slate-200 p-4 space-y-3 shadow-md">
               <div className="flex items-center justify-between border-b border-slate-100 pb-2">
                 <h3 className="text-sm font-bold text-slate-900">
                   {editingTest.id ? `Edit Test: ${editingTest.code}` : 'Create New Pathology Test / Profile'}
@@ -673,7 +679,7 @@ export default function MastersView({
                   <Save className="w-3.5 h-3.5" /> Save Test Master
                 </button>
               </div>
-            </form>
+            </form></MasterDialog>
           )}
 
           {/* Tests Table */}
@@ -773,8 +779,8 @@ export default function MastersView({
             const totalLinkedParams = selectedObjs.reduce((s, o) => s + (o.parameters?.length || 0), 0);
 
             return (
-              <div data-modal="true" className="fixed inset-0 bg-slate-900/70 z-50 flex items-center justify-center p-3">
-                <div className="bg-white rounded-xl shadow-2xl border border-slate-200 w-full max-w-5xl max-h-[88vh] flex flex-col overflow-hidden">
+              <MasterDialog label="Link tests" close={()=>!linkingProfile.saving&&setLinkingProfile(null)}>
+                <div className="bg-white rounded-xl shadow-2xl border border-slate-200 w-full max-h-[88vh] flex flex-col overflow-hidden">
                   <div className="px-4 py-2.5 bg-slate-900 text-white flex items-center justify-between shrink-0">
                     <div className="flex items-center gap-2">
                       <Link2 className="w-4 h-4 text-sky-400" />
@@ -948,7 +954,7 @@ export default function MastersView({
                     </button>
                   </div>
                 </div>
-              </div>
+              </MasterDialog>
             );
           })()}
         </div>
@@ -956,8 +962,11 @@ export default function MastersView({
 
       {/* 2. DOCTOR MASTER */}
       {section === 'doctor-master' && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-3">
-          <form onSubmit={saveDoctor} className="lg:col-span-4 bg-white rounded-xl border border-slate-200 p-4 space-y-2.5 shadow-2xs h-fit">
+        <div className="space-y-3">
+          <div className="flex gap-3"><input className="bg-white border border-slate-300 rounded-lg px-3 py-2 text-sm flex-1" placeholder="Search doctor, clinic, speciality or mobile" value={doctorSearch} onChange={e=>setDoctorSearch(e.target.value)}/>
+          <button className="bg-teal-700 text-white px-4 py-2 rounded-lg text-sm" onClick={()=>{setDocForm({name:'',qualification:'',specialization:'',clinic_hospital:'',phone:'',email:'',commission_pct:0});setDoctorOpen(true)}}>+ Add doctor</button></div>
+          {doctorOpen&&<MasterDialog label="Doctor editor" small close={()=>setDoctorOpen(false)}>
+          <form onSubmit={e=>saveDoctor(e).catch(err=>alert(err.message))} className="lg:col-span-4 bg-white rounded-xl border border-slate-200 p-4 space-y-2.5 shadow-2xs h-fit">
             <h3 className="text-sm font-bold text-slate-900 border-b border-slate-100 pb-2">
               {docForm.id ? 'Edit Referring Doctor' : 'Add Referring Doctor'}
             </h3>
@@ -1022,18 +1031,10 @@ export default function MastersView({
                 <button type="submit" className="flex-1 py-2 bg-sky-600 hover:bg-sky-700 text-white rounded-lg font-semibold cursor-pointer">
                   {docForm.id ? 'Update Doctor' : 'Save Doctor'}
                 </button>
-                {docForm.id && (
-                  <button
-                    type="button"
-                    onClick={() => setDocForm({ id: null, name: '', qualification: '', specialization: '', clinic_hospital: '', phone: '', email: '', commission_pct: 0 })}
-                    className="px-3 py-2 border border-slate-300 rounded-lg cursor-pointer"
-                  >
-                    Cancel
-                  </button>
-                )}
+                <button type="button" onClick={()=>setDoctorOpen(false)} className="px-3 py-2 border rounded-lg">Cancel</button>
               </div>
             </div>
-          </form>
+          </form></MasterDialog>}
 
           <div className="lg:col-span-8 bg-white rounded-xl border border-slate-200 shadow-2xs overflow-x-auto">
             <table className="w-full text-left border-collapse text-xs">
@@ -1048,7 +1049,7 @@ export default function MastersView({
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {doctorsMaster.map(d => (
+                {doctorsMaster.filter(d=>Object.values(d).join(" ").toLowerCase().includes(doctorSearch.trim().toLowerCase())).map(d => (
                   <tr key={d.id} className="hover:bg-slate-50">
                     <td className="py-2 px-3 font-bold text-slate-900">{d.name}</td>
                     <td className="py-2 px-3 text-slate-600">{d.qualification} {d.specialization ? `• ${d.specialization}` : ''}</td>
@@ -1057,7 +1058,7 @@ export default function MastersView({
                     <td className="py-2 px-3 text-right font-bold text-emerald-700">{d.commission_pct}%</td>
                     <td className="py-2 px-3 text-right">
                       <div className="inline-flex gap-1">
-                        <button onClick={() => setDocForm(d)} className="p-1 text-indigo-600 hover:bg-indigo-50 rounded cursor-pointer">
+                        <button aria-label="Edit doctor" onClick={() => {setDocForm(d);setDoctorOpen(true)}} className="p-1 text-indigo-600 hover:bg-indigo-50 rounded cursor-pointer">
                           <Edit2 className="w-3.5 h-3.5" />
                         </button>
                         <button onClick={() => deleteDoctor(d.id)} className="p-1 text-rose-600 hover:bg-rose-50 rounded cursor-pointer">
