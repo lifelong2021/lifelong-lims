@@ -1,3 +1,4 @@
+import {office} from './office.js';
 import {mobile} from '../src/utils/mobile.js';
 import {backup,DatabaseSync} from 'node:sqlite';
 import fs from 'node:fs';
@@ -25,6 +26,7 @@ export function operations(app,db,actor,practice,verify,hash){
   const events=['Sample','Inventory','Quality','Equipment','Critical call','Dispatch','Cash close'];
   const member=(req,res,next)=>{const a=actor(req);if(!a)return res.status(403).json({error:'Sign in first.'});req.staff=a;next()};
   const admin=(req,res,next)=>req.staff.role==='ADMIN'?next():res.status(403).json({error:'Administrator required.'});
+  office(app,db,member,admin);
   db.exec("CREATE TABLE IF NOT EXISTS offer_preferences(id INTEGER PRIMARY KEY,phone TEXT NOT NULL,allowed INTEGER NOT NULL,staff TEXT NOT NULL,created TEXT DEFAULT(datetime('now','+05:30')));CREATE INDEX IF NOT EXISTS phone_pref ON offer_preferences(phone,id)");
   const preferences=()=>db.prepare('select phone,allowed,staff,created from offer_preferences where id in(select max(id) from offer_preferences group by phone)').all();
   app.get('/api/desk/preferences',member,admin,(_req,res)=>res.json(preferences()));

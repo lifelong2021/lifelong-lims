@@ -60,7 +60,17 @@ test('practice operations, stock, rejection guard, audit, credentials and report
  const file=await request('desk/files',{id:b.id,kind:'Report',base64:'JVBERi0xLjQ='});
  assert.equal((await request('desk/file/'+file.id)).mime,'application/pdf');
  assert.ok((await request('desk/results?from=2026-12-21&to=2026-12-22')).length);
- const order=visit.tests[0];
+ const office=body=>request('desk/office',body);
+ await office({kind:'Employee',name:'Fixture',code:'EMP1'});
+ await office({kind:'Supplier',name:'Shop',code:'SHOP1'});
+ const {contacts}=await office();
+ const contact=contacts.find(c=>c.kind==='Employee').id;
+ await office({kind:'Attendance',contact,day:'2026-12-21',status:'Present'});
+ await office({kind:'Payslip',contact,data:{employee:'Fixture',code:'EMP1',month:'2026-12'}});
+ for(const status of ['Invoice','Payment'])await office({kind:'Supplier ledger',contact:contacts.find(c=>c.kind==='Supplier').id,reference:'AB',day:'2026-12-21',status,amount:status==='Invoice'?50:25.5});
+ const result=await office();
+ assert.equal(result.slips.length,1);assert.equal(result.days.length,1);assert.equal(result.balances[0].outstanding,24.5);assert.ok(result.months.length);
+  const order=visit.tests[0];
  const stage=action=>request('desk',{kind:'Sample',item:String(order.id),action,note:'fixture'});
  await stage('Rejected');
  const save=(val,verify=false,status=200)=>request('registrations/'+visit.id+'/reports',{tests:[{id:order.id,results:[{...order.results[0],result_value:val}]}],verify_all:verify},'PUT',status);

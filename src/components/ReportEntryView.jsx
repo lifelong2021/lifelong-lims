@@ -2639,6 +2639,7 @@ export default function ReportEntryView({
                   <input
                     type="text"
                     disabled={locked}
+                      list={'remarks-'+t.id}
                       value={t.interpretation || ''}
                     onChange={e => {
                       const val = e.target.value;
@@ -2650,6 +2651,7 @@ export default function ReportEntryView({
                     placeholder="Clinical remarks / pathologist interpretation for this test (optional)..."
                     className="w-full border border-slate-200 rounded px-2.5 py-1 text-xs bg-white"
                   />
+                  <datalist id={'remarks-'+t.id}>{String(cc.remark_templates||'').split('\n').filter(Boolean).map((s,i)=><option key={i} value={s}/>)}</datalist>
                 </div>
               </div>
               );

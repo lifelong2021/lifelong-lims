@@ -39,6 +39,7 @@ class Desk : ApplicationContext {
   timer.Start();
   Application.ApplicationExit+=(s,e)=>Stop();
   if(!silent){Process.Start(url);if(welcome.StartsWith("Practice only"))ShowLogin();}
+  else tray.ShowBalloonTip(7000,"Lifelong LIMS","Ready. Right-click this icon for your practice login.",ToolTipIcon.Info);
  }
  void ShowLogin(){MessageBox.Show(welcome,"Lifelong LIMS | Local practice");}
  void Stop(){if(stopping)return;stopping=true;tray.Visible=false;tray.Dispose();if(!server.HasExited)server.Kill();ExitThread();}

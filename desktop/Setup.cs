@@ -21,10 +21,12 @@ class Setup{
    }
    string node=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),"nodejs","node.exe");
    if(!File.Exists(node)||FileVersionInfo.GetVersionInfo(node).FileMajorPart<24)throw new Exception("Install Node.js 24.13+ (64-bit) first.");
-   string id=DateTime.UtcNow.ToString("yyyyMMddHHmmssfff");
+   bool previous=Array.IndexOf(args,"--rollback")>=0;
+   string id=previous?File.ReadAllText(Path.Combine(home,"previous.txt")).Trim():DateTime.UtcNow.ToString("yyyyMMddHHmmssfff");
+   if(!System.Text.RegularExpressions.Regex.IsMatch(id,"^[0-9]{17}$"))throw new Exception("Invalid version.");
    string version=Path.Combine(home,"versions",id);
    Directory.CreateDirectory(version);Directory.CreateDirectory(Path.Combine(home,"server"));Directory.CreateDirectory(Path.Combine(home,"local-backups"));
-   using(var stream=Assembly.GetExecutingAssembly().GetManifestResourceStream("payload"))
+   if(!previous)using(var stream=Assembly.GetExecutingAssembly().GetManifestResourceStream("payload"))
    using(var archive=new ZipArchive(stream,ZipArchiveMode.Read)){archive.ExtractToDirectory(version);}
    var start=new ProcessStartInfo(node,"snapshot.mjs"){WorkingDirectory=version,UseShellExecute=false,CreateNoWindow=true};
    using(var p=Process.Start(start)){p.WaitForExit();if(p.ExitCode!=0)throw new Exception("Database snapshot failed. Upgrade stopped.");}

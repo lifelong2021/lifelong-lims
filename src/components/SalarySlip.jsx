@@ -1,6 +1,6 @@
 import React,{useEffect,useRef,useState} from 'react';
 import {jsPDF} from 'jspdf';
-import {todayISO} from '../utils/api.js';
+import {apiFetch,todayISO} from '../utils/api.js';
 import {calculate,drawPayslip,money} from '../utils/payroll.js';
 import MasterDialog from './MasterDialog.jsx';
 
@@ -12,7 +12,14 @@ export default function SalarySlip({settings,close}){
  const canvas=useRef(null);
  const [d,set]=useState(()=>({lab:settings?.lab_name||'Lifelong Clinical Laboratory',address:settings?.address||'',employee:'',code:'',date:todayISO(),month:todayISO().slice(0,7),paid:'',lop:'0',account:'',upi:'',ifsc:'',mode:'Bank Transfer',basic:'',allowance:'',tax:'',pf:''}));
  const [logo,show]=useState(null),[busy,wait]=useState(false),[message,notify]=useState('');
- const p=calculate(d);
+ const [office,load]=useState(null),[contact,select]=useState('');
+ const refresh=()=>apiFetch('/desk/office').then(load).catch(()=>load(null));
+ useEffect(()=>{refresh()},[]);
+ async function archive(){
+  wait(true);
+  try{await apiFetch('/desk/office',{method:'POST',body:{kind:'Payslip',contact,data:d}});notify('Salary slip archived.');await refresh()}catch(e){notify(e.message)}finally{wait(false)}
+ }
+  const p=calculate(d);
  useEffect(()=>{const saved=localStorage.getItem(logoKey);if(saved)image(saved).then(show).catch(()=>notify('Upload the logo again.'))},[]);
  useEffect(()=>{if(!p.error)drawPayslip(canvas.current,d,logo)},[d,logo]);
  async function upload(file){
@@ -55,7 +62,14 @@ export default function SalarySlip({settings,close}){
  <div className="ll-form">{field('lab','Lab name')}{field('address','Address')}</div>
  <label>Upload logo · PNG or JPG<input type="file" accept="image/png,image/jpeg" className="block w-full mt-1" onChange={e=>{upload(e.target.files[0]);e.target.value=''}}/></label>
  {logo&&<button onClick={()=>{localStorage.removeItem(logoKey);show(null)}}>Remove logo</button>}
- <p>Only the logo is remembered in this browser. Download the slip before closing.</p>
+ <p>The logo stays in this browser. Archived slips use the current logo when reprinted.</p>
+ {office&&<><h3>Employee Master &amp; saved slips</h3><div className="ll-form">
+ <select value={contact} onChange={e=>{select(e.target.value);const c=office.contacts.find(c=>c.id===+e.target.value);if(c)set({...d,employee:c.name,code:c.code})}}><option value="">Select employee</option>
+ {office.contacts.filter(c=>c.kind==='Employee').map(c=><option value={c.id} key={c.id}>{c.code} · {c.name}</option>)}</select>
+ <button disabled={!contact||busy||!!p.error} onClick={archive}>Archive this slip</button>
+ <select value="" onChange={e=>{const slip=office.slips.find(s=>s.id===+e.target.value);if(slip){set(slip.data);select('');notify('Archived slip loaded for reprinting.')}}}><option value="">Reopen saved slip</option>
+ {office.slips.map(s=><option key={s.id} value={s.id}>{s.month} · {s.data.employee} · #{s.id}</option>)}</select></div>
+ <small>Add employees in Lab operations → Staff &amp; suppliers.</small></>}
  <h3>Employee summary</h3><div className="ll-form">
  {field('employee','Employee name')}{field('code','Employee ID')}{field('month','Pay period','month')}{field('date','Pay date','date')}{field('paid','Paid days','number')}{field('lop','LOP days','number')}</div>
  <h3>Payment details</h3><div className="ll-form">

@@ -11,3 +11,9 @@ server/wa_auth/
 .DS_Store
 local-backups/
 *.log
+
+versions/
+*.exe
+current.txt
+previous.txt
+current.txt.new

@@ -36,7 +36,7 @@ import fs from 'node:fs';
 const source='../..'+'/server/practice.sqlite';
 if(fs.existsSync(source)){
  const db=new DatabaseSync(source,{readOnly:true});
- const dest='../../local-backups/pre-install-'+Date.now()+'.sqlite';
+ const dest='../../local-backups/practice-pre-install-'+Date.now()+'.sqlite';
  await backup(db,dest);
  const copy=new DatabaseSync(dest,{readOnly:true});
  if(copy.prepare('pragma integrity_check').get().integrity_check!=='ok')throw Error('Failed integrity check');
