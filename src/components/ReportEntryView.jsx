@@ -49,9 +49,6 @@ function evaluateExtreme(row, valStr, gender, age, ageUnit) {
   const isRbc = (row.section_name || '').toUpperCase() !== 'SMEAR STUDY' &&
     (pLow.includes('total rbc') || pLow.includes('red blood cells') || pLow === 'rbc count' || pLow === 'rbc');
 
-  // High / Low verification popup applies ONLY to Hb, WBC, Platelet Count, and RBC
-  if (!isHb && !isWbc && !isPlt && !isRbc) return null;
-
   const isChild = ageUnit !== 'Years' || Number(age) < 12;
   let min = null;
   let max = null;
@@ -69,13 +66,16 @@ function evaluateExtreme(row, valStr, gender, age, ageUnit) {
   if (row.critical_low !== null && row.critical_low !== undefined && row.critical_low !== '' && num <= Number(row.critical_low)) {
     return { level: 'TOO LOW (Critical)', min, max };
   }
+  if (row.critical_high !== null && row.critical_high !== undefined && row.critical_high !== '' && num >= Number(row.critical_high)) {
+    return { level: 'TOO HIGH (Critical)', min, max };
+  }
+  // High / Low verification popup applies ONLY to Hb, WBC, Platelet Count, and RBC
+  if (!isHb && !isWbc && !isPlt && !isRbc) return null;
+
   if (min !== null && min !== undefined && Number(min) > 0 && num < Number(min) * 0.65) {
     return { level: 'TOO LOW', min, max };
   }
 
-  if (row.critical_high !== null && row.critical_high !== undefined && row.critical_high !== '' && num >= Number(row.critical_high)) {
-    return { level: 'TOO HIGH (Critical)', min, max };
-  }
   const isWbcRbcPlt = pLow.includes('wbc') || pLow.includes('rbc') || pLow.includes('platelet count');
   if (isWbcRbcPlt && max !== null && max !== undefined && num > Number(max) * 1.35) {
     return { level: 'TOO HIGH', min, max };

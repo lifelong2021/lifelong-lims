@@ -438,7 +438,7 @@ export default function App() {
   return (
     <div data-density={settings?.control_center_config?.ui_density || 'standard'} data-contrast={settings?.control_center_config?.high_contrast ? 'high':'normal'} className="lims-shell h-screen flex flex-col overflow-hidden bg-slate-100">
       {/* Top Bar with Structured LIMS Menus */}
-      <TopMenuBar
+      <TopMenuBar desktopKeys={settings?.control_center_config?.desk_shortcuts!==false}
         activeView={activeView}
         onNavigate={handleNavigate}
         onLocatePatient={handleLocatePatient}
@@ -596,7 +596,7 @@ export default function App() {
 
         {/* Right Side Shortcuts Control Centre */}
         {showRightPanel && (
-          <RightControlCentre
+          <RightControlCentre desktopKeys={settings?.control_center_config?.desk_shortcuts!==false}
             dashboardStats={dashboardStats}
             activeView={activeView}
             onNavigate={handleNavigate}

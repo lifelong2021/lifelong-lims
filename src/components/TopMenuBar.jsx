@@ -7,7 +7,7 @@ import {
   Sliders, Download, KeyRound
 } from 'lucide-react';
 
-export default function TopMenuBar({
+export default function TopMenuBar({ desktopKeys,
   activeView,
   onNavigate,
   onLocatePatient,
@@ -215,9 +215,9 @@ export default function TopMenuBar({
                             <ItemIcon className={`w-3.5 h-3.5 shrink-0 ${item.tone === 'rose' ? 'text-rose-600' : 'text-slate-500'}`} />
                             <span className="truncate">{item.label}</span>
                           </span>
-                          {item.shortcut && (
+                          {item.shortcut && !(desktopKeys && ['F3','F5','F7','F9','F10','F11','F12'].includes(item.shortcut)) && (
                             <span className="ml-2 px-1.5 py-0.5 text-[10px] font-mono bg-slate-100 text-slate-600 rounded border border-slate-200 shrink-0">
-                              {item.shortcut}
+                              {desktopKeys && item.shortcut==='Search'?'F3':desktopKeys && item.shortcut==='T'?'F12':item.shortcut}
                             </span>
                           )}
                         </button>

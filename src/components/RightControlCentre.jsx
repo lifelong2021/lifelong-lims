@@ -6,7 +6,7 @@ import {
 } from 'lucide-react';
 import { formatCurrency } from '../utils/api.js';
 
-export default function RightControlCentre({
+export default function RightControlCentre({ desktopKeys,
   dashboardStats,
   activeView,
   onNavigate,
@@ -105,7 +105,7 @@ export default function RightControlCentre({
                 <div className="w-full flex items-center justify-between mb-1">
                   <Icon className="w-4 h-4 opacity-90" />
                   <span className="text-[10px] font-mono px-1 py-0.5 rounded bg-black/15 font-semibold">
-                    {sc.key}
+                    {desktopKeys && ['F3','F5','F7','F9','F10','F11','F12'].includes(sc.key)?'':sc.key}
                   </span>
                 </div>
                 <span className="text-[11px] font-semibold leading-tight">{sc.label}</span>

@@ -179,7 +179,7 @@ export default function ParameterSettingsModal({
     setNeonateRows(parseNeonates(row.neonate_ranges));
   };
 
-  const handleSave = async () => {
+  const handleSave = async (advance=false) => {
     if (!selected || saving) return;
     setSaving(true);
     setSavedMsg('');
@@ -195,8 +195,9 @@ export default function ParameterSettingsModal({
         method: 'PUT',
         body: payload
       });
-      setSelected({ ...updated });
-      setNeonateRows(parseNeonates(updated.neonate_ranges));
+      const target=advance===true && nextRow ? nextRow : updated;
+      setSelected({...target});
+      setNeonateRows(parseNeonates(target.neonate_ranges));
       setParamsList(prev => prev.map(p => (p.id === updated.id ? updated : p)));
       await onSaved?.(updated);
       setSavedMsg(`Updated "${updated.name}"!`);
@@ -253,6 +254,10 @@ export default function ParameterSettingsModal({
     );
   }, [paramsList, filterText]);
 
+  const group=filteredParams.filter(p=>p.test_id===selected?.test_id);
+  const position=group.findIndex(p=>p.id===selected?.id);
+  const nextRow=position>=0 && group[position+1];
+  const original=paramsList.find(p=>p.id===selected?.id);
   const tabItems = [
     { id: 'details', label: 'Details', color: 'text-rose-700' },
     { id: 'list', label: 'List / Options', color: 'text-blue-700' },
@@ -288,7 +293,14 @@ export default function ParameterSettingsModal({
           </div>
         </div>
 
-        {/* Tabs Row */}
+        {selected && <div className="flex flex-wrap items-center gap-3 px-3 py-2 bg-white text-xs border-b border-slate-200">
+          <button disabled={saving||position<1} className="disabled:opacity-40 text-sky-800" onClick={()=>handleSelectRow(group[position-1])}>Previous</button>
+          <span>{position<0?'Filtered out':(position+1)+' / '+group.length}</span>
+          <button disabled={saving||!nextRow} className="disabled:opacity-40 text-sky-800" onClick={()=>handleSelectRow(nextRow)}>Next</button>
+          <button disabled={saving||!original||!dirty} className="disabled:opacity-40" onClick={()=>handleSelectRow(original)}>Reset edits</button>
+          <span className="flex-1 truncate text-slate-600">Print preview · {Number(selected.hide_from_print)?'Hidden':<><span style={{fontWeight:Number(selected.print_param_bold)?700:400}}>{selected.report_name||selected.name}</span> · ____ {selected.unit} · {selected.method||'—'}</>}</span>
+          <button disabled={saving||!nextRow} className="disabled:opacity-40 bg-teal-700 text-white px-3 py-1 rounded" onClick={()=>handleSave(true)}>Save &amp; next</button>
+        </div>}
         <div className="px-3 pt-2 bg-slate-200 border-b border-slate-300 flex items-center justify-between gap-2 shrink-0">
           <div className="flex items-center gap-1">
             {tabItems.map(tb => (
