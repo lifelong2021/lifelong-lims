@@ -76,6 +76,15 @@ try {
     await id('menu-trigger-utility').click();
     await id('menu-dropdown-utility').getByText(label,{exact:true}).click();
     const modal=page.getByRole('dialog',{name:label});await modal.waitFor();
+    if(label==='Salary slip'){
+      for(const [field,v] of [['Employee name','Training Employee'],['Employee ID','EXAMPLE'],['Paid days','30'],['Basic pay','15000'],['Allowance','300'],['Income tax','200'],['Provident fund','1000']])await modal.getByLabel(field,{exact:true}).fill(v);
+      await modal.getByText(/14,100.00/).waitFor();
+      const pending=page.waitForEvent('download');
+      await modal.getByRole('button',{name:'Download payslip'}).click();
+      const slip=await pending;
+      assert.match(slip.suggestedFilename(),/^Payslip_EXAMPLE_/);
+      assert.match((await readFile(await slip.path())).toString('latin1'),/\/MediaBox \[0 0 612\.? 792\.?\]/);
+    }
     if(label==='Scan / attach documents'){
       await modal.getByText('Scan with camera',{exact:true}).click();
       await modal.getByText('Capture page',{exact:true}).click();

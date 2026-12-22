@@ -1,3 +1,4 @@
+import SalarySlip from './SalarySlip.jsx';
 import React,{useState,useEffect,useRef} from 'react';
 import MasterDialog from './MasterDialog.jsx';
 import {apiFetch,formatCurrency,todayISO} from '../utils/api.js';
@@ -136,5 +137,5 @@ function Tool({name,rows,settings,close}){
 }
 export default function UtilityTools({name,close,admin,...props}){
  return <><div style={{display:name==='Alarm timer'?'block':'none'}}>{name==='Alarm timer'&&<div className="fixed inset-0 bg-slate-900/60 z-50" data-modal="true" onClick={close}/>}<div className="ll-panel fixed top-24 left-1/2 -translate-x-1/2 z-[60] w-96 rounded-xl" data-modal={name==='Alarm timer'?'true':undefined}><div className="ll-actions"><h2>Alarm timer</h2><button onClick={close}>Hide</button></div><Timer/></div></div>
- {name&&name!=='Alarm timer'&&(admin||name==='About us'?<Tool key={name} name={name} close={close} {...props}/>:<MasterDialog label="Access" small close={close}><div className="ll-panel">Administrator access required.<button onClick={close}>Close</button></div></MasterDialog>)}</>
+ {name&&name!=='Alarm timer'&&(admin||name==='About us'?name==='Salary slip'?<SalarySlip settings={props.settings} close={close}/>:<Tool key={name} name={name} close={close} {...props}/>:<MasterDialog label="Access" small close={close}><div className="ll-panel">Administrator access required.<button onClick={close}>Close</button></div></MasterDialog>)}</>
 }
