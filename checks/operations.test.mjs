@@ -7,6 +7,13 @@ test('practice operations, stock, rejection guard, audit, credentials and report
  const {server}=await import('../server/index.js');
  t.after(()=>server.close());if(!server.listening)await once(server,'listening');
  const {db,hashSecret}=await import('../server/db.js');
+ const row=db.prepare("select id from test_parameters where test_id=(select id from tests where code='URINE') order by id limit 1").get();
+ db.prepare("update test_parameters set method='Training override' where id=?").run(row.id);
+ const snapshot=db.prepare('select * from test_parameters order by id').all();
+ const restarted=await import('../server/index.js?restart');
+ if(!restarted.server.listening)await once(restarted.server,'listening');
+ restarted.server.close();
+ assert.deepEqual(db.prepare('select * from test_parameters order by id').all(),snapshot);
  const admin=db.prepare("select * from staff_users where role='ADMIN' order by id limit 1").get();
  const url='http://127.0.0.1:'+server.address().port+'/api/';
  async function request(p,body,method=body?'POST':'GET',status=200){

@@ -34,7 +34,9 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 const practice = process.env.LIMS_PRACTICE === '1';
 initSchema();
-seedDatabase();
+// Reapplying starter templates on launch replaces custom parameters and visit snapshots.
+const existingPractice = practice && !!db.prepare('SELECT 1 FROM tests LIMIT 1').get() && !!db.prepare('SELECT 1 FROM lab_settings LIMIT 1').get();
+if (!existingPractice) seedDatabase();
 ensureAuthAndControlDefaults();
 if (practice) {
   const pin = randomBytes(6).toString('hex');
@@ -52,6 +54,7 @@ if (practice) {
   }
 }
 
+if (!existingPractice) {
 // Ensure URINE R&M parameters stay blank (no pre-filled defaults)
 db.exec(`
   UPDATE test_parameters
@@ -89,6 +92,7 @@ db.exec(`
 })();
 
 if (practice) practicePanels(db);
+}
 const app = express();
 if (!practice) app.use(cors());
 else {
