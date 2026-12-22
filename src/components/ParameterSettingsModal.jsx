@@ -257,7 +257,6 @@ export default function ParameterSettingsModal({
   const group=filteredParams.filter(p=>p.test_id===selected?.test_id);
   const position=group.findIndex(p=>p.id===selected?.id);
   const nextRow=position>=0 && group[position+1];
-  const original=paramsList.find(p=>p.id===selected?.id);
   const tabItems = [
     { id: 'details', label: 'Details', color: 'text-rose-700' },
     { id: 'list', label: 'List / Options', color: 'text-blue-700' },
