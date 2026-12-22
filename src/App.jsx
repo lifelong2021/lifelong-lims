@@ -1,4 +1,4 @@
-import LabSetup from './components/LabSetup.jsx';
+import LabSetup,{Viewer} from './components/LabSetup.jsx';
 import UtilityTools from './components/UtilityTools.jsx';
 import ReportCentre from './components/ReportCentre.jsx';
 import PatientMaster from './components/PatientMaster.jsx';
@@ -22,7 +22,11 @@ import ControlCenterModal from './components/ControlCenterModal.jsx';
 
 const SESSION_KEY = 'lims_auth_session_v1';
 
-export default function App() {
+export default function App(){
+ const path=location.pathname;
+ return path==='/patient'||path==='/doctor'?<Viewer audience={path==='/doctor'?'Doctor':'Patient'}/>:<StaffWorkspace/>;
+}
+function StaffWorkspace(){
   const [activeView, setActiveView] = useState('dashboard');
   const [showRightPanel, setShowRightPanel] = useState(()=>localStorage.getItem('desk.shortcuts')==='yes');
 
@@ -114,9 +118,10 @@ export default function App() {
   useEffect(() => {
     if(!currentUser||checking)return;
     refreshAll();loadAnalyzerState();
+    window.addEventListener('ledger-posted',refreshAll);
     const expired=()=>handleSignOut('Session expired');
     window.addEventListener('ll-expired',expired);
-    return ()=>window.removeEventListener('ll-expired',expired)
+    return ()=>{window.removeEventListener('ledger-posted',refreshAll);window.removeEventListener('ll-expired',expired)}
   }, [currentUser,checking,refreshAll,loadAnalyzerState,handleSignOut]);
 
   // Idle Auto Log-Off based on Control Center General setting

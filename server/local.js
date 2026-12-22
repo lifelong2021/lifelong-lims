@@ -1,3 +1,5 @@
+import {connections} from './connections.js';
+import {adjustments} from './adjustments.js';
 import {mobile} from '../src/utils/mobile.js';
 import {spawn} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
@@ -30,7 +32,7 @@ export function initLocal(db,hash,defaults){
   }catch(e){db.exec('ROLLBACK');throw e}finally{db.exec('DETACH DATABASE catalogue')}
  }
 }
-export function installLocal(app,db){
+export function installLocal(app,db,locations,verify){
  db.exec(`CREATE TABLE IF NOT EXISTS lab_review(id INTEGER PRIMARY KEY,test_id INTEGER,revision TEXT,reviewer TEXT,reference TEXT,created TEXT DEFAULT(datetime('now','+05:30')));
  CREATE TABLE IF NOT EXISTS lab_rates(company TEXT COLLATE NOCASE,test_id INTEGER REFERENCES tests(id),price INTEGER NOT NULL,PRIMARY KEY(company,test_id));`);
  app.post('/api/local/protect',(req,res)=>{
@@ -63,19 +65,9 @@ export function installLocal(app,db){
  db.exec(`create table if not exists lab_adjustments(id integer primary key,visit integer references registrations(id) on delete restrict,kind text,paise integer,note text,staff text,created text default(datetime('now','+05:30')));
  create table if not exists lab_queue(id integer primary key,visit integer references registrations(id) on delete restrict,phone text,body text,due text,status text,staff text,updated text default(datetime('now','+05:30')));`);
  const patient=db.prepare('select * from registrations where id=?');
- const balance=uid=>db.prepare("select coalesce(sum(case when kind='Credit' then paise when kind='Redeemed' then -paise else 0 end),0) n from lab_adjustments a join registrations r on a.visit=r.id where patient_uid=?").get(uid).n;
- app.get('/api/local/ledger/:id',admin,(req,res)=>{
-  const r=patient.get(req.params.id);if(!r)return res.sendStatus(404);
-  res.json({credit:balance(r.patient_uid)/100,lines:db.prepare('select a.*,r.lab_no from lab_adjustments a join registrations r on a.visit=r.id where patient_uid=? order by a.id desc').all(r.patient_uid)});
- });
- app.post('/api/local/ledger/:id',admin,(req,res)=>{
-  const {kind,amount,note}=req.body,r=patient.get(req.params.id),n=Math.round(Number(amount)*100);
-  if(!r||!['Credit','Refund','Redeemed'].includes(kind)||!/^\d{1,7}(\.\d{1,2})?$/.test(amount)||!n||!note?.trim())return res.status(400).json({error:'Enter valid amount and reason.'});
-  const used=db.prepare("select coalesce(sum(paise),0) n from lab_adjustments where visit=? and kind in ('Refund','Credit')").get(r.id).n;
-  if(kind==='Redeemed'?n>balance(r.patient_uid):n+used>Math.round(100*r.paid_amount))return res.status(400).json({error:'Amount exceeds the available credit or original receipt.'});
-  db.prepare('insert into lab_adjustments(visit,kind,paise,note,staff) values(?,?,?,?,?)').run(r.id,kind,n,note.trim(),req.staffSession.username);
-  res.json({ok:true});
- });
+ locations(admin);
+ connections(app,db,admin,verify);
+ adjustments(app,db,admin);
  app.get('/api/local/queue',admin,(_,res)=>res.json(db.prepare("select q.*,r.lab_no,r.patient_name,r.phone current_phone from lab_queue q join registrations r on r.id=q.visit order by q.status='Queued' desc,q.due").all().map(r=>({...r,changed:mobile(r.current_phone)!==r.phone}))));
  app.post('/api/local/queue',admin,(req,res)=>{
   const {visit,body,due,consent}=req.body,r=patient.get(visit),phone=mobile(r?.phone);

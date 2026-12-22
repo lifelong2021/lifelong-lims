@@ -1666,6 +1666,11 @@ export async function generateBillPdf(reg, settings, style = 'letterhead', outpu
   doc.setTextColor(reg.due_amount > 0 ? 185 : 21, reg.due_amount > 0 ? 28 : 128, reg.due_amount > 0 ? 28 : 61);
   doc.text(`Status: ${reg.payment_mode === 'FOC' ? 'FOC (Free Of Cost)' : reg.payment_status}`, 15, y + 23.2);
 
+  const adjusted=Number(reg.refunded||0)+Number(reg.credit_issued||0);
+  if(adjusted||reg.credit_used){
+    doc.setFontSize(7);
+    doc.text('Refund '+formatPdfCurrency(reg.refunded||0)+' / Credit issued '+formatPdfCurrency(reg.credit_issued||0)+' / Used '+formatPdfCurrency(reg.credit_used||0),15,y+27);
+  }
   // Totals Card on Right
   const totX = 120;
   const totW = pageWidth - 12 - totX;
@@ -1681,7 +1686,7 @@ export async function generateBillPdf(reg, settings, style = 'letterhead', outpu
   };
 
   lineRow('Gross Total:', formatPdfCurrency(reg.gross_total), y + 4.8);
-  lineRow(`Discount (${reg.discount_pct || 0}%):`, `- ${formatPdfCurrency(reg.discount_amount)}`, y + 9.2, false, [180, 83, 9]);
+  lineRow(adjusted?"Discount + adjustments:":`Discount (${reg.discount_pct || 0}%):`, `- ${formatPdfCurrency(Number(reg.discount_amount||0)+adjusted)}`, y + 9.2, false, [180, 83, 9]);
   doc.setDrawColor(214, 220, 228);
   doc.line(totX + 3, y + 11.2, pageWidth - 15, y + 11.2);
   lineRow('Net Payable:', formatPdfCurrency(reg.net_amount), y + 15.2, true, [15, 23, 42]);

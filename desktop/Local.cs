@@ -13,6 +13,10 @@ class Desk : ApplicationContext {
  bool stopping;
  public Desk(bool silent) {
   string home=AppDomain.CurrentDomain.BaseDirectory;
+  if(File.Exists(Path.Combine(home,"lab-pending.json"))){
+   var update=new ProcessStartInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),"nodejs","node.exe"),@"desktop\activate.mjs"){UseShellExecute=false,CreateNoWindow=true,WorkingDirectory=home};
+   using(var child=Process.Start(update)){child.WaitForExit();if(child.ExitCode!=0)MessageBox.Show("Update failed. Keeping the current release.","Lifelong Local Lab");}
+  }
   string app=Path.Combine(home,"versions",File.ReadAllText(Path.Combine(home,"lab-current.txt")).Trim());
   var start=new ProcessStartInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),"nodejs","node.exe"),"server/index.js");
   start.WorkingDirectory=app;start.UseShellExecute=false;start.CreateNoWindow=true;
@@ -36,21 +40,39 @@ class Desk : ApplicationContext {
   menu.Items.Add("Exit and stop server",null,(s,e)=>Stop());
   tray=new NotifyIcon{Text="Lifelong LIMS · Local lab",Icon=SystemIcons.Application,ContextMenuStrip=menu,Visible=true};
   tray.DoubleClick+=(s,e)=>Process.Start(url);
-  var timer=new System.Windows.Forms.Timer{Interval=2500};
-  timer.Tick+=(s,e)=>{if(server.HasExited&&!stopping){timer.Stop();Stop();}};
+  signal=new EventWaitHandle(false,EventResetMode.AutoReset,"Local\\LifelongLabLogin43128");
+  var timer=new System.Windows.Forms.Timer{Interval=400};
+  timer.Tick+=(s,e)=>{if(signal.WaitOne(0))ShowLogin();if(server.HasExited&&!stopping){timer.Stop();Stop();}};
   timer.Start();
   Application.ApplicationExit+=(s,e)=>Stop();
   if(!silent){Process.Start(url);if(welcome.StartsWith("Local lab"))ShowLogin();}
   else tray.ShowBalloonTip(7000,"Lifelong LIMS","Ready. Right-click this icon for your local lab login.",ToolTipIcon.Info);
  }
- void ShowLogin(){MessageBox.Show(welcome,"Lifelong LIMS | Local lab");}
+ EventWaitHandle signal;
+ Form login;
+ void ShowLogin(){
+  if(login==null||login.IsDisposed){
+   login=new Form{Text="Lifelong LIMS Login",ShowInTaskbar=true,StartPosition=FormStartPosition.CenterScreen,ClientSize=new Size(455,205),BackColor=Color.White,Font=new Font("Segoe UI",10),MaximizeBox=false,FormBorderStyle=FormBorderStyle.FixedSingle};
+   bool temp=welcome.StartsWith("Local lab");
+   var title=new Label{Text="Local Lab    /    ANKIT",Left=22,Top=18,Width=410,Height=36,Font=new Font("Segoe UI",15,FontStyle.Bold),ForeColor=Color.FromArgb(12,51,75)};
+   var label=new Label{Text=temp?"Temporary password for login and Control Centre":"Use your saved administrator password.",Left=24,Top=61,Width=410};
+   var field=new TextBox{Left=24,Top=90,Width=270,ReadOnly=true,Font=new Font("Consolas",14),UseSystemPasswordChar=true,Text=temp?welcome.Substring(welcome.LastIndexOf(' ')+1):"",Visible=temp};
+   var show=new Button{Left=302,Top=89,Width=126,Height=33,Text="Show password",Visible=temp};
+   show.Click+=(s,e)=>{field.UseSystemPasswordChar=!field.UseSystemPasswordChar;show.Text=field.UseSystemPasswordChar?"Show password":"Hide password";field.Focus();field.SelectAll();};
+   var open=new Button{Text="Open Local Lab",Left=24,Top=143,Width=176,Height=40,BackColor=Color.Teal,ForeColor=Color.White,FlatStyle=FlatStyle.Flat};
+   open.Click+=(s,e)=>Process.Start(url);
+   login.Deactivate+=(s,e)=>{field.UseSystemPasswordChar=true;show.Text="Show password";};
+   login.Controls.AddRange(new Control[]{title,label,field,show,open});
+  }
+  login.Show();login.WindowState=FormWindowState.Normal;login.TopMost=true;login.Activate();login.BringToFront();login.TopMost=false;
+ }
  void Stop(){if(stopping)return;stopping=true;tray.Visible=false;tray.Dispose();if(!server.HasExited)server.Kill();ExitThread();}
  [STAThread] static void Main(string[] args){
   try{
    Application.EnableVisualStyles();
    using(var client=new WebClient()){
     client.Proxy=null;
-    try{if(client.DownloadString(url+"api/practice").Contains("\"local\":true")){if(args.Length==0)Process.Start(url);return;}}catch(WebException){}
+    try{if(client.DownloadString(url+"api/practice").Contains("\"local\":true")){if(args.Length==0){EventWaitHandle existing;if(EventWaitHandle.TryOpenExisting("Local\\LifelongLabLogin43128",out existing)){existing.Set();existing.Dispose();}else Process.Start(url);}return;}}catch(WebException){}
    }
    Application.Run(new Desk(args.Length>0));
   }catch(Exception ex){MessageBox.Show(ex.Message,"Lifelong LIMS");}

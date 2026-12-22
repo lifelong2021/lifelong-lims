@@ -1,3 +1,4 @@
+import {portal} from './locations.js';
 import {local,initLocal,installLocal} from './local.js';
 import {people} from './people.js';
 import {setupSessions} from './sessions.js';
@@ -106,7 +107,8 @@ const app = express();
 if (!practice&&!local) app.use(cors());
 else {
   app.use((req, res, next) => {
-    if (req.hostname !== '127.0.0.1' || (req.headers.origin && req.headers.origin !== 'http://' + req.headers.host))
+    const trusted=local&&req.socket.encrypted&&req.headers.host===process.env.LIMS_LAN_IP+':43129';
+    if ((!trusted&&req.hostname!=='127.0.0.1') || (req.headers.origin && req.headers.origin !== (trusted?'https://':'http://') + req.headers.host))
       return res.sendStatus(403);
     if (/^\/api\/(whatsapp|analyzer)(\/|$)/i.test(req.path) && req.method !== 'GET')
       return res.status(403).json({error: 'External services are disabled in practice mode.'});
@@ -115,8 +117,9 @@ else {
   app.get('/api/practice', (_req,res) => res.json(local?{local:true}:{practice:true}));
 }
 app.use(express.json({ limit: '25mb' }));
+const locations=local?portal(app,db):null;
 const auth=process.env.LIMS_SMOKE==='1'&&practice?null:setupSessions(app,db,sanitizeStaffUser);
-if(local)installLocal(app,db);
+if(local)installLocal(app,db,locations,verifySecret);
 operations(app,db,resolveActor,practice||local,verifySecret,hashSecret);
 if (practice) app.post('/api/practice/masters', (req,res) => {
   const actor = resolveActor(req);
@@ -1046,6 +1049,11 @@ app.post('/api/registrations', (req, res) => {
 
     const regId = regInfo.lastInsertRowid;
     saveIdentity(regId,b);
+    if(local){
+      const branch=db.prepare('select id from locations where id=?').get(Number(b.branch_id||1));
+      if(!branch)throw Error('Unknown branch.');
+      db.prepare('update registrations set branch_id=? where id=?').run(branch.id,regId);
+    }
     sequence.advance(reg_date,lab_no);
 
     if (paid_amount > 0) {
@@ -1396,6 +1404,7 @@ app.post('/api/registrations/:id/collect-due', (req, res) => {
     online_amount = Number(b.amount ?? online_amount);
   }
   const total_amount = cash_amount + online_amount;
+  if(local&&(!Number.isFinite(total_amount)||cash_amount<0||online_amount<0||Math.round(total_amount*100)>Math.round(reg.due_amount*100)))return res.status(400).json({error:'Payment exceeds outstanding balance or is invalid.'});
   if (total_amount <= 0) return res.status(400).json({ error: 'Payment amount must be greater than 0' });
 
   db.exec('BEGIN');

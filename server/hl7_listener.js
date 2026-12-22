@@ -65,16 +65,16 @@ const OBX_MAP = [
   // Platelet Count
   { match: /^(777-3|plt|platelet|platelet count)$/i, canonical: 'Platelet Count', kind: 'plt' },
   // Differential Percentages (both 3-part Mindray BC-20s LYM%/MID%/GRAN% and 5-part NEU%/LYM%/EOS%/MON%/BAS%)
-  { match: /^(770-8|30451-9|10030|neu%|neut%|gran%|grn%|granulocytes%)$/i, canonical: 'Neutrophils', kind: 'pct' },
-  { match: /^(736-9|731-0|lym%|lymph%|lymphocytes%)$/i, canonical: 'Lymphocytes', kind: 'pct' },
-  { match: /^(713-8|711-2|eos%|eo%|eosinophils%)$/i, canonical: 'Eosinophils', kind: 'pct' },
-  { match: /^(5905-5|32154-7|10029|mon%|mono%|mid%|mxd%|monocytes%)$/i, canonical: 'Monocytes', kind: 'pct' },
-  { match: /^(706-2|704-7|bas%|baso%|basophils%)$/i, canonical: 'Basophils', kind: 'pct' },
+  { match: /^(770-8|neu%|neut%)$/i, canonical: 'Neutrophils', kind: 'pct' },
+  { match: /^(736-9|lym%|lymph%|lymphocytes%)$/i, canonical: 'Lymphocytes', kind: 'pct' },
+  { match: /^(713-8|eos%|eo%|eosinophils%)$/i, canonical: 'Eosinophils', kind: 'pct' },
+  { match: /^(5905-5|mon%|mono%|monocytes%)$/i, canonical: 'Monocytes', kind: 'pct' },
+  { match: /^(706-2|bas%|baso%|basophils%)$/i, canonical: 'Basophils', kind: 'pct' },
   // Absolute counts if sent
-  { match: /^(751-8|10028|neu#|neut#|gran#|grn#)$/i, canonical: 'Absolute Neutrophils', kind: 'abs' },
+  { match: /^(751-8|neu#|neut#)$/i, canonical: 'Absolute Neutrophils', kind: 'abs' },
   { match: /^(731-0|lym#|lymph#)$/i, canonical: 'Absolute Lymphocytes', kind: 'abs' },
   { match: /^(711-2|eos#|eo#)$/i, canonical: 'Absolute Eosinophils', kind: 'abs' },
-  { match: /^(742-7|10027|mon#|mono#|mid#)$/i, canonical: 'Absolute Monocytes', kind: 'abs' },
+  { match: /^(742-7|mon#|mono#)$/i, canonical: 'Absolute Monocytes', kind: 'abs' },
   { match: /^(704-7|bas#|baso#)$/i, canonical: 'Absolute Basophils', kind: 'abs' }
 ];
 
@@ -206,12 +206,13 @@ export function parseHl7Message(rawHl7) {
       if (obx2 && !['NM', 'ST', 'SN', 'TX'].includes(obx2)) continue;
       const idParts = String(fields[3] || '').split('^').map(s => s.trim()).filter(Boolean);
       const rawVal = String(fields[5] || '').trim();
-      const rawUnit = String(fields[6] || '').split('^')[0].trim();
+      const rawUnit = String(fields[6] || '').trim();
       const flag = String(fields[8] || '').trim();
       if (!rawVal) continue;
 
       let mapped = null;
-      for (const candidate of idParts) {
+      const combined=idParts.some(x=>/^(mid|mxd|gran|grn|granulocytes)(%|#)?$/i.test(x));
+      for (const candidate of combined?[]:idParts) {
         const found = OBX_MAP.find(m => m.match.test(candidate));
         if (found) {
           mapped = found;
@@ -231,21 +232,6 @@ export function parseHl7Message(rawHl7) {
         parameters[mapped.canonical] = normalizeObxValue(mapped.kind, rawVal, rawUnit);
       }
     }
-  }
-
-  // 3-Part Mindray BC-20s sends GRAN% (Neutrophils), LYM% (Lymphocytes), and MID% (Eos + Mono + Baso).
-  // Split MID% into Eosinophils and Monocytes (keeping total Diff = 100%) when explicit EOS% was not sent.
-  const hasMidPct = obxList.some(o => /^(5905-5|32154-7|10029|mid%|mxd%)$/i.test(o.code) || /\bmid%/i.test(o.label));
-  const hasExplicitEos = obxList.some(o => /^(713-8|eos%|eo%|eosinophils%)$/i.test(o.code));
-  if (hasMidPct && !hasExplicitEos && parameters['Neutrophils'] !== undefined && parameters['Lymphocytes'] !== undefined) {
-    const neut = Math.round(Number(parameters['Neutrophils']) || 0);
-    const lymph = Math.round(Number(parameters['Lymphocytes']) || 0);
-    const midTotal = Math.max(0, 100 - neut - lymph);
-    const eos = midTotal >= 4 ? Math.min(4, Math.max(1, Math.round(midTotal * 0.35))) : midTotal >= 2 ? 1 : 0;
-    const mono = Math.max(0, midTotal - eos);
-    parameters['Eosinophils'] = String(eos).padStart(2, '0');
-    parameters['Monocytes'] = String(mono).padStart(2, '0');
-    parameters['Basophils'] = '00';
   }
 
   // Prefer Patient ID (PID-3, where Lab ID is entered on Mindray) over auto-incremented Sample ID (OBR-3)

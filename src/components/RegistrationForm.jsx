@@ -101,7 +101,7 @@ export default function RegistrationForm({
           const collectedTs = data.sample_collected_at || defaultTs;
           const receivedTs = data.sample_received_at || collectedTs;
           setForm({
-            patient_uid:data.patient_uid,dob:data.dob,local_name:data.local_name,other_doctors:data.other_doctors,home_at:data.home_at,organisation:data.organisation,
+            branch_id:data.branch_id,patient_uid:data.patient_uid,dob:data.dob,local_name:data.local_name,other_doctors:data.other_doctors,home_at:data.home_at,organisation:data.organisation,
             lab_no: data.lab_no,
             barcode: data.barcode,
             reg_date: data.reg_date,
@@ -221,6 +221,8 @@ export default function RegistrationForm({
     return ['ALL', ...Array.from(set)];
   }, [testsMaster]);
 
+  const [branches,loadBranches]=useState([]);
+  useEffect(()=>{if(!settings?.local_lab)return;const reload=()=>apiFetch('/local/branches').then(loadBranches).catch(e=>setError(e.message));reload();window.addEventListener('branches-changed',reload);return ()=>window.removeEventListener('branches-changed',reload)},[settings?.local_lab]);
   const [rates,setRates]=useState([]);
   const loadRates=()=>{if(settings?.local_lab)apiFetch('/local/rates').then(setRates).catch(e=>setError(e.message))};
   useEffect(()=>{loadRates();window.addEventListener('rates-changed',loadRates);return ()=>window.removeEventListener('rates-changed',loadRates)},[settings?.local_lab]);
@@ -1015,7 +1017,7 @@ export default function RegistrationForm({
               </div>
             </div>
 
-            {settings?.local_lab&&<div className="desk-row"><b>Price list</b><select value={form.organisation||''} onChange={e=>{const company=e.target.value;setForm({...form,organisation:company})}}><option value="">Standard</option>{[...new Set([...rates.map(x=>x.company),form.organisation].filter(Boolean))].map(c=><option key={c}>{c}</option>)}</select><button type="button" onClick={()=>{if(window.confirm('Replace the prices on all selected orders with this price list?'))setForm({...form,tests:form.tests.map(t=>{const match=testsMaster.find(x=>x.id===t.test_id);return match?{...t,price:rateFor(match)}:t})})}}>Reprice selected tests</button><small>Applies to new orders · standard price where no rate is set</small></div>}
+            {settings?.local_lab&&<div className="desk-row"><label>Branch <select disabled={isEdit} value={form.branch_id||1} onChange={e=>setForm({...form,branch_id:e.target.value})}>{branches.map(b=><option key={b.id} value={b.id}>{b.name}</option>)}</select></label><b>Price list</b><select value={form.organisation||''} onChange={e=>{const company=e.target.value;setForm({...form,organisation:company})}}><option value="">Standard</option>{[...new Set([...rates.map(x=>x.company),form.organisation].filter(Boolean))].map(c=><option key={c}>{c}</option>)}</select><button type="button" onClick={()=>{if(window.confirm('Replace the prices on all selected orders with this price list?'))setForm({...form,tests:form.tests.map(t=>{const match=testsMaster.find(x=>x.id===t.test_id);return match?{...t,price:rateFor(match)}:t})})}}>Reprice selected tests</button><small>Applies to new orders · standard price where no rate is set</small></div>}
             <div className="quick-strip">{['All','Pinned','Recent'].map(x=><button type="button" key={x} className={quick===x?'active':''} onClick={()=>{setQuick(x);setTestSearch('');setDeptFilter('ALL')}}>{x}</button>)}<small>{filteredTests.length} tests · ★ pins a test</small></div>
             <div className="flex items-center gap-1 overflow-x-auto pb-1">
               {departments.map(dept => (

@@ -21,3 +21,6 @@ current.txt.new
 lab-current.txt
 lab-data/
 lab-backups/
+
+lab-pending.json
+lab-previous.txt

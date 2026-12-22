@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 
 import {createInterface} from 'node:readline';
 const tmp=mkdtempSync(join(tmpdir(),'ll-fixture-'));
-const proc=spawn(process.execPath,['server/index.js'],{cwd:process.argv[2]||process.cwd(),env:{...process.env,LIMS_LOCAL_LAB:'1',LIMS_MASTER_SOURCE:join(process.cwd(),'server','practice.sqlite'),LIMS_DATA_DIR:tmp,LIMS_BACKUP_DIR:tmp,LIMS_SMOKE:'0',LIMS_PRACTICE:'0',LIMS_OPEN:'0',PORT:'0'},stdio:['ignore','pipe','inherit']});
+const proc=spawn(process.execPath,['server/index.js'],{cwd:process.argv[2]||process.cwd(),env:{...process.env,LIMS_LAN_ENABLE:'0',LIMS_BC20_ENABLE:'0',LIMS_WA_ENABLE:'0',LIMS_LOCAL_LAB:'1',LIMS_MASTER_SOURCE:join(process.cwd(),'server','practice.sqlite'),LIMS_DATA_DIR:tmp,LIMS_BACKUP_DIR:tmp,LIMS_SMOKE:'0',LIMS_PRACTICE:'0',LIMS_OPEN:'0',PORT:'0'},stdio:['ignore','pipe','inherit']});
 let base,pass,user;
 const timer=setTimeout(()=>proc.kill(),60000);
 try{
@@ -55,7 +55,27 @@ try{
  const ledger='local/ledger/'+visit.id;
  assert.equal((await request(ledger,cookie,{kind:'Credit',amount:'50',note:'Example'})).status,200);
  assert.equal((await request(ledger,cookie,{kind:'Refund',amount:'110',note:'Above receipt'})).status,400);
- assert.equal((await request(ledger,cookie,{kind:'Redeemed',amount:'20',note:'Example'})).status,200);
+ assert.equal((await request(ledger,cookie,{kind:'Redeemed',amount:'20',note:'Example'})).status,400);
+ assert.equal((await request(ledger,cookie,{kind:'Refund',amount:'10',note:'Example'})).status,200);
+ const revised=await request(ledger,cookie).then(r=>r.json());
+ assert.equal(revised.net,90);assert.equal(revised.paid,90);
+ assert.equal((await request('local/branches',cookie,{name:'Another location'})).status,200);
+ const second=await request('registrations',cookie,{source_visit:visit.id,branch_id:2,lab_no:'SECOND',patient_name:'Test Example',gender:'Female',age:33,payment_mode:'Unpaid',tests:[{test_id:target.id,price:100}]}).then(r=>r.json());
+ assert.equal(second.branch_id,2);
+ const other='local/ledger/'+second.id;
+ assert.equal((await request(other,cookie,{kind:'Redeemed',amount:'20',note:'Example'})).status,200);
+ assert.equal((await request(other,cookie).then(r=>r.json())).due,80);
+ assert.equal((await request('local/passes',cookie,{visit:visit.id,audience:'Patient'})).status,400);
+ const {DatabaseSync}=await import('node:sqlite');
+ const fixture=new DatabaseSync(join(tmp,'laboratory.sqlite'));
+ fixture.exec("update registrations set report_status='VERIFIED' where id="+second.id+";update registration_tests set result_status='VERIFIED' where registration_id="+second.id+"; update report_results set result_value='Example'");
+ const {code}=await request('local/passes',cookie,{visit:second.id,audience:'Patient'}).then(r=>r.json());
+ assert.ok(code);
+ const redeem=audience=>fetch(base+'/view/redeem',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({code,audience})});
+ assert.equal((await redeem('Doctor')).status,403);
+ assert.equal((await redeem('Patient')).status,200);
+ assert.equal((await redeem('Patient')).status,403);
+ fixture.close();
  assert.equal((await request(ledger,cookie).then(r=>r.json())).credit,30);
  const queue={visit:visit.id,body:'Test',due:new Date().toISOString()};
  assert.equal((await request('local/queue',cookie,queue)).status,400);
@@ -69,6 +89,9 @@ try{
  const protectedPdf=await request('local/protect',cookie,{pdf:Buffer.from(doc.output('arraybuffer')).toString('base64'),password:'Isolated PDF test'});
  assert.equal(protectedPdf.status,200);
  assert.ok(Buffer.from(await protectedPdf.arrayBuffer()).includes('/Encrypt'));
+ const incoming=await request('local/instrument',cookie,{simulate:true}).then(r=>r.json());
+ assert.ok(incoming.items.some(o=>o.label==='MID%'&&o.raw==='8'));
+ assert.equal(incoming.items.some(o=>o.label==='Eosinophils'),false);
  const file=(await request('desk/backups',cookie,{}).then(r=>r.json())).file;
  assert.ok(file);
  assert.equal((await request('desk/recovery-test',cookie,{file})).status,200);
